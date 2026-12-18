@@ -14,7 +14,7 @@ async function readPage(raw){
   const r=await fetch(url,{headers:{"Accept":"text/html,application/json,text/plain;q=0.9,*/*;q=0.5"},redirect:"follow",signal:AbortSignal.timeout(5000)});
   if(!r.ok)throw Error("HTTP direct "+r.status);
   const rawBody=await r.text();
-  const body=rawBody.replace(/<script[\\s\\S]*?<\\/script>/gi," ").replace(/<style[\\s\\S]*?<\\/style>/gi," ").replace(/<[^>]+>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/\\s+/g," ").trim();
+  const body=rawBody.replace(/<script[\s\S]*?<\\/script>/gi," ").replace(/<style[\s\S]*?<\\/style>/gi," ").replace(/<[^>]+>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/\s+/g," ").trim();
   if(body.length<100)throw Error("Page HTML sans contenu exploitable");
   if(/javascript is not available|log in to x|sign in to x|something went wrong/i.test(body))throw Error("Plateforme sociale bloquée ou nécessitant une connexion");
   return body.slice(0,5000);
