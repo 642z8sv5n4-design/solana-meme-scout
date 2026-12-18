@@ -74,14 +74,16 @@ async function rpc(method,params,heliusEndpoint=null){
  throw Error(last);
 }
 async function rpcFastFallback(method,params,heliusEndpoint=null){
- const endpoints=[...(heliusEndpoint?[heliusEndpoint]:[]),"https://moltnode.ag/solana"];
- for(const endpoint of [...new Set(endpoints)]){
+ const endpoints=rpcOrder(heliusEndpoint);
+ for(const endpoint of endpoints){
   try{
    await paceRpcRequest();
-   const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(4500)});
+   const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(6500)});
+   if(response.status===429){await new Promise(resolve=>setTimeout(resolve,350));continue;}
    if(!response.ok)continue;
    const data=await response.json();
    if(data?.error||!Object.prototype.hasOwnProperty.call(data||{},"result")||data.result==null)continue;
+   rpcPreferredEndpoint=endpoint;
    return data.result;
   }catch{}
  }
@@ -117,17 +119,21 @@ async function rpcBatch(calls,heliusEndpoint=null){
 }
 async function rpcBatchFast(calls,heliusEndpoint=null){
  if(!calls.length)return [];
- const endpoints=[...(heliusEndpoint?[heliusEndpoint]:[]),"https://moltnode.ag/solana"];
  let last=null;
- for(const endpoint of [...new Set(endpoints)]){
+ // Tous les fournisseurs sont essayés : le secours rapide ne doit pas se limiter
+ // à Helius et Moltnode, qui peuvent tous deux répondre HTTP 429.
+ for(const endpoint of rpcOrder(heliusEndpoint)){
   try{
    await paceRpcRequest();
-   const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(calls),signal:AbortSignal.timeout(9000)});
-   if(!response.ok)throw Error("HTTP "+response.status);
+   const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(calls),signal:AbortSignal.timeout(10000)});
+   if(response.status===429){last=Error(endpoint+" : HTTP 429");await new Promise(resolve=>setTimeout(resolve,400));continue;}
+   if(!response.ok)throw Error(endpoint+" : HTTP "+response.status);
    const data=await response.json();
-   if(!Array.isArray(data))throw Error("Réponse batch invalide");
+   if(!Array.isArray(data))throw Error(endpoint+" : réponse batch invalide");
    const byId=new Map(data.map(item=>[String(item.id),item]));
-   return calls.map(call=>{const item=byId.get(String(call.id));return item&&!item.error?item.result??null:null});
+   const results=calls.map(call=>{const item=byId.get(String(call.id));return item&&!item.error?item.result??null:null});
+   if(results.some(Boolean))rpcPreferredEndpoint=endpoint;
+   return results;
   }catch(e){last=e}
  }
  throw last||Error("RPC batch rapide indisponible");
