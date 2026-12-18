@@ -194,6 +194,29 @@ export function aggregateHolderAccounts(holders = [], limit = 20) {
   return [...owners.values()].sort((a, b) => b.pct - a.pct).slice(0, Math.max(0, Number(limit) || 0));
 }
 
+export function normalizeHeliusHistoryRecord(record = {}) {
+  // getTransactionsForAddress with transactionDetails:"full" returns the
+  // signature inside transaction.signatures[0], not at record.signature.
+  const raw = record?.meta && record?.transaction
+    ? record
+    : record?.transaction?.meta
+      ? record.transaction
+      : record?.rawTransaction || null;
+  const signature = record?.signature
+    || record?.transaction?.signatures?.[0]
+    || record?.transaction?.transaction?.signatures?.[0]
+    || raw?.transaction?.signatures?.[0]
+    || raw?.signatures?.[0]
+    || null;
+  if (!signature) return null;
+  return {
+    signature: String(signature),
+    blockTime: record?.blockTime ?? raw?.blockTime ?? null,
+    err: record?.err ?? raw?.meta?.err ?? null,
+    raw
+  };
+}
+
 export function selectWalletEvidenceSample(signatures = [], transactionsBySignature = new Map(), sampleSize = 5, candidateLimit = 10) {
   const candidates = (signatures || []).slice(0, Math.max(0, Number(candidateLimit) || 0));
   const sample = [];
