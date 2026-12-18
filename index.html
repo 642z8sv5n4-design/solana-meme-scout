@@ -49,9 +49,13 @@ function walletCoverageHtml(c){
  const pct=Number(c.percent||0),target=c.targetPercent;
  const label=target===50?(c.meetsTarget?"OBJECTIF 50 % ATTEINT":"OBJECTIF 50 % NON ATTEINT"):"COUVERTURE WALLET";
  const cls=target===50?(c.meetsTarget?"good":"bad"):"warn";
- return '<div class="check"><b class="'+cls+'">'+label+' · '+fmt(pct,0)+' %</b><p>Wallets détenteurs avec au moins '+fmt(c.minimumTransactionsPerWallet||3,0)+' transactions réellement récupérées : '+fmt(c.holdersWithEvidence||0,0)+' / '+fmt(c.holders||0,0)+'. '+(target===50?'Seuil requis pour une capitalisation supérieure ou égale à 2 M$ : 50 %.':'Aucun seuil minimum imposé sous 2 M$.')+'</p><p class="hint">Les comptes techniques et le créateur sont exclus du calcul. Une absence d’historique n’est jamais transformée en indicateur positif ni en statut FIABLE.</p></div>';
+ const denominator=target===50?(c.targetHolders||20):(c.holders||0);
+ const evidenceCount=fmt(c.holdersWithEvidence||0,0)+" / "+fmt(denominator,0);
+ const detail=target===50
+  ?"Wallets individuels avec au moins "+fmt(c.minimumTransactionsPerWallet||3,0)+" transactions réellement récupérées : "+evidenceCount+" ciblés. Propriétaires individuels confirmés : "+fmt(c.holders||0,0)+". Seuil requis : 10 sur 20."
+  :"Wallets détenteurs avec au moins "+fmt(c.minimumTransactionsPerWallet||3,0)+" transactions réellement récupérées : "+evidenceCount+". Aucun seuil minimum imposé sous 2 M$.";
+ return '<div class="check"><b class="'+cls+'">'+label+' · '+fmt(pct,0)+' %</b><p>'+detail+'</p><p class="hint">Les comptes techniques et le créateur sont exclus du calcul. Une absence d’historique n’est jamais transformée en indicateur positif ni en statut FIABLE.</p></div>';
 }
-
 
 function walletAlertHtml(a){
  if(!a)return "";
