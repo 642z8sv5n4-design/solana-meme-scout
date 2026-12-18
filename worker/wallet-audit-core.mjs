@@ -60,3 +60,48 @@ export function repeatedSuspectOutgoingLinks(transfers, statusByAddress, usableT
     .filter(([, count]) => count >= 2)
     .map(([address]) => address);
 }
+
+export function transactionTokenFlow(tx, mint, walletAddress) {
+  if (!tx?.meta || !mint || !walletAddress) return { in: false, out: false };
+  const keys = (tx.transaction?.message?.accountKeys || []).map(k => typeof k === "string" ? k : k.pubkey);
+  const balances = [...(tx.meta.preTokenBalances || []), ...(tx.meta.postTokenBalances || [])];
+  const ownerByAccount = new Map();
+  const mintByAccount = new Map();
+  for (const balance of balances) {
+    const account = keys[balance.accountIndex];
+    if (!account) continue;
+    if (balance.owner) ownerByAccount.set(account, String(balance.owner));
+    if (balance.mint) mintByAccount.set(account, String(balance.mint));
+  }
+  let before = 0, after = 0;
+  for (const balance of tx.meta.preTokenBalances || []) {
+    if (balance.mint === mint && (balance.owner === walletAddress || ownerByAccount.get(keys[balance.accountIndex]) === walletAddress)) {
+      before += Number(balance.uiTokenAmount?.uiAmountString ?? balance.uiTokenAmount?.uiAmount ?? 0);
+    }
+  }
+  for (const balance of tx.meta.postTokenBalances || []) {
+    if (balance.mint === mint && (balance.owner === walletAddress || ownerByAccount.get(keys[balance.accountIndex]) === walletAddress)) {
+      after += Number(balance.uiTokenAmount?.uiAmountString ?? balance.uiTokenAmount?.uiAmount ?? 0);
+    }
+  }
+  let out = after < before, incoming = after > before;
+  const instructions = [
+    ...(tx.transaction?.message?.instructions || []),
+    ...(tx.meta.innerInstructions || []).flatMap(group => group.instructions || [])
+  ];
+  for (const instruction of instructions) {
+    const info = instruction.parsed?.info;
+    const type = String(instruction.parsed?.type || "").toLowerCase();
+    if (!info || !["transfer", "transferchecked", "transfer_checked"].includes(type)) continue;
+    const source = String(info.source || "");
+    const destination = String(info.destination || "");
+    const authority = String(info.authority || "");
+    const transferMint = String(info.mint || mintByAccount.get(source) || mintByAccount.get(destination) || "");
+    if (transferMint !== mint) continue;
+    const sourceOwner = ownerByAccount.get(source) || source;
+    const destinationOwner = ownerByAccount.get(destination) || destination;
+    if (sourceOwner === walletAddress || authority === walletAddress) out = true;
+    if (destinationOwner === walletAddress) incoming = true;
+  }
+  return { in: incoming, out };
+}
