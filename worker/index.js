@@ -59,7 +59,7 @@ async function rpcRequest(endpoint,body){
  }
  throw last||Error("RPC indisponible");
 }
-function rpcOrder(heliusEndpoint){const endpoints=[...(heliusEndpoint?[heliusEndpoint]:[]),...RPC_ENDPOINTS];return [...(rpcPreferredEndpoint&&endpoints.includes(rpcPreferredEndpoint)?[rpcPreferredEndpoint]:[]),...endpoints.filter(x=>x!==rpcPreferredEndpoint)];}
+function rpcOrder(heliusEndpoint){const endpoints=[...(heliusEndpoint?[heliusEndpoint]:[]),...RPC_ENDPOINTS];const preferred=rpcPreferredEndpoint&&endpoints.includes(rpcPreferredEndpoint)&&rpcPreferredEndpoint!==heliusEndpoint?[rpcPreferredEndpoint]:[];return [...(heliusEndpoint?[heliusEndpoint]:[]),...preferred,...endpoints.filter(x=>x!==heliusEndpoint&&x!==rpcPreferredEndpoint)];}
 async function rpc(method,params,heliusEndpoint=null){
  let last="RPC indisponible";
  const order=rpcOrder(heliusEndpoint);
