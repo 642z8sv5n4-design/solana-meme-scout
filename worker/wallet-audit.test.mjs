@@ -151,15 +151,17 @@ assert.equal(walletAlertRate([{ role: "DÉTENTEUR", status: "INDÉTERMINÉ" }]).
 console.log("PASS taux d'alerte : suspects / verdicts concluants, indéterminés et comptes techniques exclus du dénominateur");
 
 const ranked = aggregateHolderAccounts([
-  { address: "ata-a1", owner: "owner-a", holderAccount: "ata-a1", pct: 4 },
-  { address: "owner-b", pct: 8 },
-  { address: "ata-a2", owner: "owner-a", holderAccount: "ata-a2", pct: 7 },
+  { address: "ata-a1", owner: "owner-a", holderAccount: "ata-a1", pct: 4, classificationKnown: true },
+  { address: "owner-b", pct: 8, classificationKnown: true },
+  { address: "ata-a2", owner: "owner-a", holderAccount: "ata-a2", pct: 7, classificationKnown: true },
   { address: "pool", pct: 99, technical: true },
-  { address: "owner-c", pct: 5 }
+  { address: "owner-c", pct: 5, classificationKnown: false }
 ], 2);
 assert.deepEqual(ranked.map(x => x.address), ["owner-a", "owner-b"]);
 assert.equal(ranked[0].pct, 11);
 assert.deepEqual(ranked[0].holderAccounts, ["ata-a1", "ata-a2"]);
+assert.equal(ranked[0].role, "DÉTENTEUR");
+assert.equal(ranked.find(x => x.address === "owner-c").role, "NON_RÉSOLU");
 console.log("PASS classement Top N : agrégation multi-ATA avant sélection, comptes techniques exclus");
 
 const evidenceSignatures=Array.from({length:10},(_,i)=>({signature:"sig-"+i,err:null}));
