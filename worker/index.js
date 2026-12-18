@@ -121,7 +121,7 @@ F) FORMAT : réponds en français, avec titres courts et tableaux ou listes trè
    }catch(e){errors.push(model+": "+String(e.message||e))}
   }
   const sourceStatus=sources.map(x=>({type:x.type,url:x.url,ok:!x.error,characters:x.content?.length||0,error:x.error||null}));
-  if(!answer)return reply({ok:false,mode:"classique",message:"Les modèles IA gratuits sont indisponibles ou leur quota est épuisé. Les pages ont été testées, mais aucun verdict IA fiable n'a été produit.",sources:sourceStatus,errors},200,o);
+  if(!answer)return reply({ok:false,mode:"classique",message:"Les modèles IA gratuits sont indisponibles ou leur quota est épuisé. Les données on-chain et les pages publiques restent disponibles, mais aucun verdict IA fiable n'a été produit.",sources:sourceStatus,walletHistory,coverage:{attempted:sources.length,read:sources.filter(x=>x.content).length,failed:sources.filter(x=>x.error).length,walletsInspected:walletHistory.length},errors},200,o);
   return reply({ok:true,mode:"ia",model:used,analysis:answer,sources:sourceStatus,walletHistory,coverage:{attempted:sources.length,read:sources.filter(x=>x.content).length,failed:sources.filter(x=>x.error).length,walletsInspected:walletHistory.length}},200,o);
  }catch(e){return reply({error:e.message||"Erreur serveur"},400,o)}
 }};
