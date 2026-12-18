@@ -30,10 +30,10 @@ const metric=(l,v)=>'<div class="metric"><small>'+l+'</small><b>'+v+'</b></div>'
 const safe=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const link=(url,label)=>url?'<a href="'+safe(url)+'" target="_blank" rel="noopener">'+label+' ↗</a>':"Non disponible";
 function listRows(obj){return Object.entries(obj).map(([k,v])=>'<div class="row"><span>'+k+'</span><b>'+v+'</b></div>').join("")}
-function hostOf(u){try{return new URL(u).hostname.replace(/^www\\./,"")}catch{return""}}
+function hostOf(u){try{return new URL(u).hostname.replace(/^www\./,"")}catch{return""}}
 function tgPublicUrl(u){try{const z=new URL(u);let p=z.pathname.split("/").filter(Boolean);if(p[0]==="s")p.shift();if(p[0]&&p[0][0]!=="+"&&p[0][0]!=="c")return "https://t.me/s/"+p[0]}catch{}return null}
-async function readPublicPage(url){const target="https://r.jina.ai/"+url.replace(/^https:\\/\\//,"https://").replace(/^http:\\/\\//,"http://");const r=await fetch(target,{headers:{"Accept":"text/plain"}});if(!r.ok)throw Error("Lecteur public indisponible ("+r.status+")");return (await r.text()).slice(0,18000)}
-function summarizeText(txt){const clean=txt.replace(/\\s+/g," ").trim();const terms=["buy","bullish","moon","pump","100x","gem","airdrop","partnership","launch","listing","audit","scam","rug","sell","dump","fake","presale","token","community"];const low=clean.toLowerCase();const found=terms.map(w=>[w,(low.match(new RegExp("\\b"+w+"\\b","g"))||[]).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).slice(0,8);return {length:clean.length,preview:clean.slice(0,900),terms:found}}
+async function readPublicPage(url){const target="https://r.jina.ai/"+url.replace(/^https:\/\//,"https://").replace(/^http:\/\//,"http://");const r=await fetch(target,{headers:{"Accept":"text/plain"}});if(!r.ok)throw Error("Lecteur public indisponible ("+r.status+")");return (await r.text()).slice(0,18000)}
+function summarizeText(txt){const clean=txt.replace(/\s+/g," ").trim();const terms=["buy","bullish","moon","pump","100x","gem","airdrop","partnership","launch","listing","audit","scam","rug","sell","dump","fake","presale","token","community"];const low=clean.toLowerCase();const found=terms.map(w=>[w,(low.match(new RegExp("\\b"+w+"\\b","g"))||[]).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).slice(0,8);return {length:clean.length,preview:clean.slice(0,900),terms:found}}
 async function runSocialAudit(ctx){
  const box=$("socialaudit"),button=$("socialrun");button.disabled=true;box.innerHTML="<p>Lecture des sources publiques et analyse IA en cours…</p>";
  const urls=[];
