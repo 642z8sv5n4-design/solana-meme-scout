@@ -142,15 +142,22 @@ export function walletHolderLimit(marketCapUsd = null) { const cap = Number(mark
 export function walletIndicatorCoverage(wallets = [], marketCapUsd = null) {
   const holders = (wallets || []).filter(w => w?.role === "DÉTENTEUR" && !w.technicalAccount);
   const evidenced = holders.filter(w => Number(w.historySampled || 0) >= 3);
-  const pct = holders.length ? Math.round(evidenced.length / holders.length * 100) : 0;
   const highCap = Number(marketCapUsd) >= 2_000_000;
+  const targetHolders = highCap ? 20 : holders.length;
+  // For >= $2M tokens, the target is always 10 of the 20 intended holders.
+  // Do not let 2/2 resolved wallets falsely appear as 100% of the required sample.
+  const pct = targetHolders ? Math.round(evidenced.length / targetHolders * 100) : 0;
+  const actualPercent = holders.length ? Math.round(evidenced.length / holders.length * 100) : 0;
   return {
     holders: holders.length,
+    targetHolders,
     holdersWithEvidence: evidenced.length,
     holdersWithoutEnoughHistory: holders.length - evidenced.length,
     percent: pct,
+    actualPercent,
     targetPercent: highCap ? 50 : null,
-    meetsTarget: highCap ? pct >= 50 : null,
+    targetRequired: highCap ? 10 : null,
+    meetsTarget: highCap ? evidenced.length >= 10 : null,
     minimumTransactionsPerWallet: 3,
     marketCapUsd: Number.isFinite(Number(marketCapUsd)) ? Number(marketCapUsd) : null
   };
