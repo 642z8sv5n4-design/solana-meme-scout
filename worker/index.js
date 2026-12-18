@@ -31,11 +31,7 @@ async function readPage(raw){
 const RPC_ENDPOINTS=[
  "https://moltnode.ag/solana",
  "https://solana-rpc.publicnode.com",
- "https://api.mainnet-beta.solana.com",
- "https://api.mainnet.solana.com",
- "https://solana.api.onfinality.io/public",
- "https://api.blockvectra.com/v1/solana_mainnet/public",
- "https://public.rpc.solanavibestation.com"
+ "https://api.mainnet-beta.solana.com"
 ];
 let rpcPreferredEndpoint=null;
 async function rpcRequest(endpoint,body){
