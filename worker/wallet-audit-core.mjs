@@ -16,7 +16,7 @@ export function assessWalletBehavior(input = {}) {
   const retrievalCompleteness = attempted ? usable / attempted : 0;
   const evidenceDepth = Math.min(1, usable / 5);
   const confidencePct = Math.round(100 * evidenceDepth * retrievalCompleteness * (usable >= 5 ? 0.95 : 0.7));
-  if (signals.length) return {
+  if (signals.length && usable >= 3) return {
     status: "SUSPECT",
     reliabilityScore: Math.max(5, Math.min(49, 45 - signals.length * 10)),
     confidencePct,
@@ -31,6 +31,7 @@ export function assessWalletBehavior(input = {}) {
     reason: "Historique de " + usable + " transactions exploitables examiné : aucun signal suspect détecté dans cet échantillon. Ce n'est pas une garantie."
   };
   const missing = [];
+  if (signals.length && usable < 3) missing.push("signal(s) observé(s) (" + signals.join(" ; ") + "), mais moins de 3 transactions exploitables : preuve insuffisante pour conclure SUSPECT");
   if (usable < 5) missing.push(usable + " transaction(s) exploitable(s), 5 nécessaires pour conclure");
   if (failed) missing.push(failed + " transaction(s) échouée(s)");
   if (unavailable) missing.push(unavailable + " transaction(s) non récupérée(s) : historique incomplet");
