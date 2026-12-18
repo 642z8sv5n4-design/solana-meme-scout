@@ -62,9 +62,7 @@ async function rpcBatch(calls){
    const byId=new Map(j.map(x=>[String(x.id),x]));
    const out=calls.map(call=>byId.get(String(call.id)));
    if(out.some(x=>!x))throw Error("Réponse batch incomplète");
-   const failure=out.find(x=>x.error);
-   if(failure)throw Error("RPC "+(failure.error.code??"")+" "+(failure.error.message||"erreur"));
-   rpcPreferredEndpoint=endpoint;return out.map(x=>x.result);
+   rpcPreferredEndpoint=endpoint;return out.map(x=>x.error?null:x.result);
   }catch(e){last=endpoint+" : "+String(e.message||e);if(endpoint===rpcPreferredEndpoint)rpcPreferredEndpoint=null}
  }
  throw Error(last);
@@ -111,7 +109,7 @@ async function inspectWallets(targets,mint){
   const calls=chunk.map((address,j)=>({jsonrpc:"2.0",id:"sig-"+i+"-"+j,method:"getSignaturesForAddress",params:[address,{limit:12,commitment:"confirmed"}]}));
   try{
    const results=await rpcBatch(calls);
-   chunk.forEach((address,j)=>signatureMap.set(address,Array.isArray(results[j])?results[j]:[]));
+   chunk.forEach((address,j)=>{if(results[j]===null)signatureError=signatureError||"Une ou plusieurs réponses de signatures ont été refusées par le RPC";signatureMap.set(address,Array.isArray(results[j])?results[j]:[])});
   }catch(e){signatureError=signatureError||String(e.message||e);chunk.forEach(address=>signatureMap.set(address,[]))}
  }
  const transactionRequests=[],transactionIds=new Map();
@@ -130,7 +128,7 @@ async function inspectWallets(targets,mint){
   const chunk=transactionRequests.slice(i,i+10);
   try{
    const results=await rpcBatch(chunk);
-   chunk.forEach((call,j)=>transactionMap.set(call.id,results[j]||null));
+   chunk.forEach((call,j)=>{if(results[j]===null)transactionError=transactionError||"Une ou plusieurs transactions sont indisponibles via le RPC";transactionMap.set(call.id,results[j]||null)});
   }catch(e){transactionError=transactionError||String(e.message||e);chunk.forEach(call=>transactionMap.set(call.id,null))}
  }
  return prepared.map(x=>{
