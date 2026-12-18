@@ -76,11 +76,28 @@ async function analyse(){
    if(change==null){marketRisk+=5;flags.push("Variation de prix absente")}else if(Math.abs(change)>100){marketRisk+=12;flags.push("Volatilité extrême (>100 % sur 24 h)")}else if(Math.abs(change)>50){marketRisk+=7;flags.push("Forte volatilité (>50 % sur 24 h)")}
   }
   const token=rug?.token||{},holders=rug?.topHolders||[],risks=rug?.risks||[],markets=rug?.markets||[];
+  const holderInfo=holders.map(h=>{
+   const pct=Number(h.pct??h.percentage??0);
+   const label=String(h.name||h.label||h.type||h.accountType||h.tag||"");
+   const address=String(h.owner||h.address||"");
+   const technical=!!(h.isLp||h.isPool||h.isBurn||h.isBurned||h.isProgram||h.isLocked)||/pool|liquidity|burn|dead|locker|vault|program|incinerat/i.test(label);
+   return {pct,label,address,technical};
+  }).filter(h=>Number.isFinite(h.pct)&&h.pct>0).sort((a,b)=>b.pct-a.pct);
+  const humanHolders=holderInfo.filter(h=>!h.technical);
+  const largestHolder=humanHolders[0]||null;
+  const top10Concentration=humanHolders.slice(0,10).reduce((s,h)=>s+h.pct,0);
   const mintAuth=token.mintAuthority??rug?.mintAuthority,freezeAuth=token.freezeAuthority??rug?.freezeAuthority;
   if(rug){available+=1;checks+=1;if(mintAuth){securityRisk+=12;flags.push("Autorité de création (mint) encore active")}if(freezeAuth){securityRisk+=12;flags.push("Autorité de gel (freeze) encore active")}
    const lpPct=rug.lpLockedPct??rug.lockedLiquidityPercentage;
    if(lpPct!=null&&Number(lpPct)<50){securityRisk+=12;flags.push("Moins de la moitié de la liquidité signalée comme verrouillée")}
    if(holders.length){available+=1;checks+=1}
+   if(largestHolder){
+    if(largestHolder.pct>=20){securityRisk+=25;flags.push("Concentration critique : un détenteur non identifié comme wallet technique possède "+fmt(largestHolder.pct)+" % de l’offre")}
+    else if(largestHolder.pct>=10){securityRisk+=16;flags.push("Concentration élevée : un détenteur non identifié possède "+fmt(largestHolder.pct)+" % de l’offre")}
+    else if(largestHolder.pct>=5){securityRisk+=8;flags.push("Concentration notable : premier détenteur non technique à "+fmt(largestHolder.pct)+" %")}
+   }
+   if(top10Concentration>=50){securityRisk+=15;flags.push("Concentration des 10 principaux détenteurs non techniques : "+fmt(top10Concentration)+" %")}
+   else if(top10Concentration>=30){securityRisk+=8;flags.push("Les 10 principaux détenteurs non techniques cumulent "+fmt(top10Concentration)+" %")}
    const severe=risks.filter(x=>/danger|critical|high/i.test(String(x.level||x.risk||""))).length;
    const warnings=risks.filter(x=>/warn|medium/i.test(String(x.level||x.risk||""))).length;
    securityRisk+=Math.min(35,severe*12+warnings*5);
@@ -89,7 +106,7 @@ async function analyse(){
   marketRisk=Math.min(60,marketRisk);securityRisk=Math.min(60,securityRisk);
   // Missing categories are explicitly reflected in confidence, not silently treated as safe.
   let score=Math.min(100,Math.round(marketRisk*.48+securityRisk*.52+(rug?0:18)+(pairs.length?0:15)));
-  const verdict=score>=60?"À ÉVITER":score>=30?"ATTENDRE":"CANDIDAT À ÉTUDIER";
+  const verdict=(largestHolder?.pct>=30||score>=60)?"À ÉVITER":(largestHolder?.pct>=20||score>=30)?"ATTENDRE":"CANDIDAT À ÉTUDIER";
   $("score").textContent=score;$("scorebar").style.width=score+"%";$("verdict").textContent=verdict;$("verdict").className="pill "+(score>=60?"avoid":score>=30?"risk":"candidate");
   $("reason").textContent=score>=60?"Plusieurs risques ou données importantes manquantes. Le token mérite une prudence maximale.":score>=30?"Les données visibles ne suffisent pas à considérer ce token comme peu risqué. Attends ou vérifie les points ci-dessous.":"Peu de risques ont été détectés par les sources consultées. Cela ne garantit absolument pas que le token soit sûr.";
   const conf=pairs.length&&rug?"Marché + sécurité reçus":pairs.length?"Marché reçu · sécurité absente":rug?"Sécurité reçue · marché absent":"Données très incomplètes";
@@ -101,7 +118,7 @@ async function analyse(){
   $("security").innerHTML=rug?listRows({"Score RugCheck brut":fmt(rug.score,0),"Programme":safe(rug.tokenProgram||"—"),"Autorité mint":mintAuth?"ACTIVE ⚠️":"Révoquée / absente","Autorité freeze":freezeAuth?"ACTIVE ⚠️":"Révoquée / absente","Liquidité verrouillée (rapport)":lp==="—"?"Non renseigné":fmt(lp)+" %","Nombre de marchés":fmt(markets.length,0)}):"Rapport de sécurité indisponible. Ne considère pas ce token comme vérifié.";
   $("risklist").innerHTML=risks.length?risks.map(x=>'<div class="check"><b class="'+(/danger|critical|high/i.test(x.level||"")?"bad":"warn")+'">'+safe(x.name||"Risque détecté")+' · '+safe(x.level||"niveau non précisé")+'</b><p>'+safe(x.description||x.value||"Détail non fourni")+'</p></div>').join(""):'<p class="note">Aucune alerte reçue ou rapport indisponible. L’absence d’alerte n’est pas une preuve de sécurité.</p>';
   const total=holders.reduce((s,h)=>s+Number(h.pct||h.percentage||0),0);
-  $("holders").innerHTML=holders.length?'<p>RugCheck fournit '+holders.length+' principaux détenteurs. Somme des pourcentages affichés : <b>'+fmt(total)+' %</b>.</p>'+holders.slice(0,10).map((h,i)=>'<div class="row"><span>#'+(i+1)+' · '+safe((h.address||h.owner||"Wallet").slice(0,8))+'…</span><b>'+fmt(h.pct??h.percentage??0)+' %</b></div>').join("")+'<p class="hint">Attention : les wallets de pools, burn et comptes techniques peuvent fausser les pourcentages. Le rapport peut être incomplet.</p>':'Les principaux détenteurs ne sont pas fournis dans le rapport. Cette partie reste non vérifiée.';
+  $("holders").innerHTML=holders.length?'<p>RugCheck fournit '+holders.length+' principaux détenteurs. Somme des pourcentages affichés : <b>'+fmt(total)+' %</b>.</p>'+holderInfo.slice(0,10).map((h,i)=>'<div class="row"><span>#'+(i+1)+' · '+safe((h.address||"Wallet inconnu").slice(0,8))+'… '+(h.technical?"· compte technique signalé":"· nature non vérifiée")+'</span><b>'+fmt(h.pct)+' %</b></div>').join("")+(largestHolder?'<p class="hint">Plus grand détenteur non classé comme compte technique : <b>'+fmt(largestHolder.pct)+' %</b>. Top 10 non techniques : <b>'+fmt(top10Concentration)+' %</b>.</p>':'<p class="hint">Aucun détenteur non technique identifiable dans les champs reçus.</p>')+'<p class="hint">Une adresse non étiquetée peut être un wallet individuel, une pool ou un compte technique. Vérifie les adresses dans Solscan et Bubblemaps avant de conclure.</p>':'Les principaux détenteurs ne sont pas fournis dans le rapport. Cette partie reste non vérifiée.';
   const creator=rug?.creator||rug?.creatorAddress||rug?.token?.creator||null;
   $("creator").innerHTML=creator?'Créateur identifié : <code>'+safe(creator)+'</code><br>'+link("https://solscan.io/account/"+encodeURIComponent(creator),"Voir le wallet sur Solscan")+'<p class="hint">Cette bêta identifie le créateur indiqué par RugCheck, mais ne reconstitue pas encore tout son historique ni tous les wallets liés. Ne pas confondre adresse créatrice et preuve d’identité.</p>':'Adresse du créateur non fournie. Historique développeur et liens entre wallets non vérifiés.';
   const socials=p.info?.socials||[],websites=p.info?.websites||[],x=socials.find(s=>/twitter|x\.com/i.test(s.url||"")),tg=socials.find(s=>/t\.me|telegram/i.test(s.url||"")),site=websites[0]?.url;
@@ -111,7 +128,7 @@ async function analyse(){
   $("socialSite").value=site||"";
   $("social").innerHTML=(xurl?"Compte X détecté : "+link(xurl,"Ouvrir X")+"<br>":"Compte X : à renseigner ou non détecté<br>")+(tg?"Telegram détecté : "+link(tg.url,"Ouvrir Telegram")+"<br>":"Telegram : à renseigner ou non détecté<br>")+(site?"Site détecté : "+link(site,"Ouvrir le site")+"<br>":"Site officiel : à renseigner ou non détecté<br>")+'<p class="hint">Tu peux compléter ou corriger les liens ci-dessous. L’enquête ne lit que les pages publiquement accessibles ; les blocages des plateformes seront signalés.</p>';
   $("socialaudit").innerHTML='<p class="hint">En attente de l’enquête sociale.</p>';
-  $("socialrun").onclick=()=>runSocialAudit({name:t.name||"Token",symbol:t.symbol||"",address,xurl:$("socialX").value.trim()||null,tgurl:$("socialTG").value.trim()||null,site:$("socialSite").value.trim()||null});
+  $("socialrun").onclick=()=>runSocialAudit({name:t.name||"Token",symbol:t.symbol||"",address,xurl:$("socialX").value.trim()||null,tgurl:$("socialTG").value.trim()||null,site:$("socialSite").value.trim()||null,onchain:{riskScore:score,verdict,marketRisk,securityRisk,largestUnclassifiedHolder:largestHolder?{address:largestHolder.address,pct:largestHolder.pct,label:largestHolder.label}:null,top10ConcentrationPct:top10Concentration,topHolders:holderInfo.slice(0,10).map(h=>({address:h.address,pct:h.pct,label:h.label,technical:h.technical})),riskFlags:flags}});
   $("breakdown").innerHTML=listRows({"Risque marché (pondération 48 %)":fmt(marketRisk,0)+"/60","Risque sécurité (pondération 52 %)":fmt(securityRisk,0)+"/60","Pénalité rapport absent":rug?"0":"18 points","Pénalité marché absent":pairs.length?"0":"15 points","Données reçues":conf});
   $("links").innerHTML=link("https://rugcheck.xyz/tokens/"+encodeURIComponent(address),"Rapport RugCheck")+"<br>"+link("https://solscan.io/token/"+encodeURIComponent(address),"Token sur Solscan")+"<br>"+link("https://dexscreener.com/solana/"+encodeURIComponent(p.pairAddress||address),"Marché DexScreener")+"<br>"+link("https://x.com/search?q="+encodeURIComponent(t.symbol||address),"Rechercher sur X")+"<br>"+(xurl?link(xurl,"Compte X officiel déclaré")+"<br>":"");
   $("updated").textContent="Analyse effectuée : "+new Date().toLocaleString("fr-FR")+". Rapport RugCheck potentiellement mis en cache.";
