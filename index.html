@@ -52,7 +52,11 @@ async function runSocialAudit(ctx){
    html+='<p class="hint">Sources consultées : '+(data.sources||[]).map(x=>safe(x.type)+": "+(x.ok?"contenu récupéré":"indisponible")).join(" · ")+'</p>';
    box.innerHTML=html;
   }else{
-   box.innerHTML='<div class="check"><b class="warn">Retour à l’analyse classique</b><p>'+safe(data.message||"Modèles IA indisponibles ou quota épuisé.")+'</p></div><p class="hint">Les sources publiques sont signalées, mais aucune analyse IA n’a été produite.</p>';
+   let fallback='<div class="check"><b class="warn">Retour à l’analyse classique</b><p>'+safe(data.message||"Modèles IA indisponibles ou quota épuisé.")+'</p></div>';
+   const walletRows=(data.walletHistory||[]).map(w=>'<div class="check"><b class="'+(w.status==="SUSPECT"?"bad":w.status==="FIABLE"?"good":"warn")+'">'+safe(w.role||"WALLET")+' · '+safe(w.status||"INDÉTERMINÉ")+'</b><p><code>'+safe(w.address||"adresse inconnue")+'</code></p><p>Transactions examinées : '+fmt(w.historySampled||0,0)+' / '+fmt(w.signatureCountReturned||0,0)+'</p><p>'+safe(w.reason||"Historique insuffisant")+'</p></div>').join("");
+   if(walletRows)fallback+='<h3 class="subhead">Contrôle direct des wallets sur Solana</h3>'+walletRows;
+   fallback+='<p class="hint">Sources consultées : '+(data.sources||[]).map(x=>safe(x.type)+": "+(x.ok?"contenu récupéré":"indisponible")).join(" · ")+'</p>';
+   box.innerHTML=fallback;
   }
  }catch(e){const msg=e.name==="TimeoutError"?"Le serveur met trop longtemps à répondre (50 secondes). L’enquête a été interrompue ; réessaie.":(e.message||"Erreur de connexion");box.innerHTML='<div class="check"><b class="warn">Analyse IA indisponible</b><p>'+safe(msg)+'</p><p class="hint">Tu peux toujours utiliser les données marché et sécurité de l’analyse classique.</p></div>'}
  finally{button.disabled=false}
