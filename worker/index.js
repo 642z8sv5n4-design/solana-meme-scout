@@ -28,14 +28,11 @@ async function readPage(raw){
   return body.slice(0,5000);
  }catch(e){throw Error(last+" ; secours : "+String(e.message||e))}
 }
+// Keep the fallback set deliberately small: every provider attempt consumes a
+// Cloudflare Worker subrequest. Helius remains first when its secret is configured.
 const RPC_ENDPOINTS=[
  "https://api.mainnet.solana.com",
- "https://solana-rpc.publicnode.com",
- "https://moltnode.ag/solana",
- "https://public-solana-mainnet.rpcnode.dev",
- "https://api.blockvectra.com/v1/solana_mainnet/public",
- // OnFinality public mainnet endpoint: independent provider fallback.
- "https://solana.api.onfinality.io/public"
+ "https://solana-rpc.publicnode.com"
 ];
 let rpcPreferredEndpoint=null;
 let rpcRequestQueue=Promise.resolve();
@@ -54,7 +51,7 @@ async function rpcRequest(endpoint,body){
  let last;
  // Three bounded attempts per provider. The previous loop used <2 while
  // checking attempt===2, so its intended final retry could never execute.
- for(let attempt=0;attempt<3;attempt++){
+ for(let attempt=0;attempt<2;attempt++){
   await paceRpcRequest();
   try{
    const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(9000)});
@@ -260,7 +257,7 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
  const transactionRequests=[],transactionIds=new Map();
  for(const x of prepared.filter(x=>!x.technical)){
   const list=mergeWalletSignatures(x,signatureMap);
-  for(const sig of list.slice(0,10)){
+  for(const sig of list.slice(0,7)){
    if(!transactionIds.has(sig.signature)){
     const id="tx-"+transactionRequests.length;
     transactionIds.set(sig.signature,id);
@@ -286,7 +283,7 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
  // Certains RPC omettent des transactions archivées dans les gros lots.
  // Refaire deux petits lots uniquement pour les éléments manquants évite
  // des centaines d'appels individuels séquentiels et respecte mieux les quotas.
- for(let pass=0;pass<2;pass++){
+ for(let pass=0;pass<1;pass++){
   const missingCalls=transactionRequests.filter(call=>!transactionMap.get(call.id));
   if(!missingCalls.length)break;
   let recovered=0;
@@ -309,10 +306,10 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
  const stillMissing=transactionRequests.filter(call=>!transactionMap.get(call.id));
  // Bounded individual fallback: sample missing signatures evenly across all wallets.
  // Avoid hundreds of sequential provider retries turning one token audit into a timeout.
- const maxIndividualFallback=60;
+ const maxIndividualFallback=6;
  const fallbackCalls=stillMissing.length<=maxIndividualFallback?stillMissing:
   Array.from({length:maxIndividualFallback},(_,i)=>stillMissing[Math.floor(i*(stillMissing.length-1)/(maxIndividualFallback-1))]);
- const individualResults=await mapLimit(fallbackCalls,10,async call=>{
+ const individualResults=await mapLimit(fallbackCalls,3,async call=>{
   try{return {id:call.id,tx:await rpcFastFallback("getTransaction",call.params,heliusEndpoint),error:null}}
   catch(e){return {id:call.id,tx:null,error:String(e.message||e)}}
  });
