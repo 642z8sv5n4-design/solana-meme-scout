@@ -157,6 +157,15 @@ assert.equal(walletHolderLimit(2_000_000), 20);
 const coverageExactly50 = walletIndicatorCoverage([...Array.from({length:10},(_,i)=>({role:"DÉTENTEUR",historySampled:3,address:"ok"+i})),...Array.from({length:10},(_,i)=>({role:"DÉTENTEUR",historySampled:0,address:"miss"+i}))],2_000_000);
 assert.equal(coverageExactly50.percent,50);
 assert.equal(coverageExactly50.meetsTarget,true);
+const coverageShortSample = walletIndicatorCoverage([
+  { role: "DÉTENTEUR", historySampled: 3, address: "only-known-1" },
+  { role: "DÉTENTEUR", historySampled: 0, address: "only-known-2" }
+], 2_500_000);
+assert.equal(coverageShortSample.holders, 2);
+assert.equal(coverageShortSample.targetHolders, 20);
+assert.equal(coverageShortSample.percent, 5);
+assert.equal(coverageShortSample.actualPercent, 50);
+assert.equal(coverageShortSample.meetsTarget, false);
 console.log("PASS couverture factuelle wallet : seuil 50 % pour tokens >= 2 M$, sans compter créateur ni comptes techniques");
 
 
