@@ -85,17 +85,18 @@ async function rpc(method,params,heliusEndpoint=null){
  throw Error(last);
 }
 async function rpcFastFallback(method,params,heliusEndpoint=null){
- let last=null;
- for(const endpoint of rpcOrder(heliusEndpoint)){
+ const endpoints=rpcOrder(heliusEndpoint);
+ for(const endpoint of endpoints){
   try{
-   const data=await rpcRequest(endpoint,{jsonrpc:"2.0",id:1,method,params});
-   if(!data||!Object.prototype.hasOwnProperty.call(data,"result")||data.result==null)continue;
+   await paceRpcRequest();
+   const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(6500)});
+   if(response.status===429){await new Promise(resolve=>setTimeout(resolve,350));continue;}
+   if(!response.ok)continue;
+   const data=await response.json();
+   if(data?.error||!Object.prototype.hasOwnProperty.call(data||{},"result")||data.result==null)continue;
    rpcPreferredEndpoint=endpoint;
    return data.result;
-  }catch(e){
-   last=e;
-   if(endpoint===rpcPreferredEndpoint)rpcPreferredEndpoint=null;
-  }
+  }catch{}
  }
  return null;
 }
