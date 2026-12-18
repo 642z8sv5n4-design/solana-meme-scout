@@ -1,5 +1,5 @@
 // Wallet audit: transaction-based FIABLE / SUSPECT / INDÉTERMINÉ verdicts.
-import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks, transactionTokenFlow, walletIndicatorCoverage, walletAlertRate } from "./wallet-audit-core.mjs";
+import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks, transactionTokenFlow, walletIndicatorCoverage, walletAlertRate, walletHolderLimit } from "./wallet-audit-core.mjs";
 const ORIGIN="https://642z8sv5n4-design.github.io";
 const cors=o=>({"Access-Control-Allow-Origin":o===ORIGIN?ORIGIN:"null","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type","Vary":"Origin"});
 const reply=(d,s=200,o=ORIGIN)=>new Response(JSON.stringify(d),{status:s,headers:{...cors(o),"Content-Type":"application/json; charset=utf-8"}});
@@ -518,8 +518,9 @@ export default{async fetch(req,env){
    if(h.explorerUrl)add("Explorateur wallet détenteur · "+String(h.pct??"?")+" %",h.explorerUrl);
   }
   const walletTargets=[];
+  const holderLimit=walletHolderLimit(marketCapUsd);
   if(onchain.creator?.address)walletTargets.push({role:"CRÉATEUR",address:onchain.creator.address,pct:null});
-  for(const h of (Array.isArray(onchain.topHolders)?onchain.topHolders:[]).filter(h=>!isTechnicalHolder(h)).slice(0,20)){
+  for(const h of (Array.isArray(onchain.topHolders)?onchain.topHolders:[]).filter(h=>!isTechnicalHolder(h)).slice(0,holderLimit)){
    const address=h.owner||h.address;
    if(address){
     const existing=walletTargets.find(x=>x.role==="DÉTENTEUR"&&x.address===address);
