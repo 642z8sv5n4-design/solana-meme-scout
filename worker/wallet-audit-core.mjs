@@ -131,3 +131,18 @@ export function walletIndicatorCoverage(wallets = [], marketCapUsd = null) {
     marketCapUsd: Number.isFinite(Number(marketCapUsd)) ? Number(marketCapUsd) : null
   };
 }
+
+
+export function walletAlertRate(wallets = []) {
+  const holders = (wallets || []).filter(w => w?.role === "DÉTENTEUR" && !w.technicalAccount);
+  const suspect = holders.filter(w => w.status === "SUSPECT").length;
+  const reliable = holders.filter(w => w.status === "FIABLE").length;
+  const indeterminate = holders.length - suspect - reliable;
+  const conclusive = suspect + reliable;
+  return {
+    holders: holders.length, suspect, reliable, indeterminate, conclusive,
+    alertRatePct: conclusive ? Math.round(suspect / conclusive * 100) : null,
+    alertSharePct: holders.length ? Math.round(suspect / holders.length * 100) : null,
+    denominator: "SUSPECT + FIABLE; INDÉTERMINÉ exclu du taux, affiché séparément"
+  };
+}
