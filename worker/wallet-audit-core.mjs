@@ -115,7 +115,7 @@ export function transactionTokenFlow(tx, mint, walletAddress) {
 }
 
 
-export function walletHolderLimit(marketCapUsd = null) { return Number(marketCapUsd) < 500_000 ? 10 : 20; }
+export function walletHolderLimit(marketCapUsd = null) { const cap = Number(marketCapUsd); return Number.isFinite(cap) && marketCapUsd !== null && marketCapUsd !== "" && cap < 500_000 ? 10 : 20; }
 
 export function walletIndicatorCoverage(wallets = [], marketCapUsd = null) {
   const holders = (wallets || []).filter(w => w?.role === "DÉTENTEUR" && !w.technicalAccount);
