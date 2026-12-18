@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090e15"><title>Solana Meme Scout</title>
+<style>
+:root{color-scheme:dark;--bg:#090e15;--panel:#121c28;--line:#263648;--muted:#91a2b5;--text:#edf5fc;--green:#63e6ad;--red:#ff7184;--amber:#ffd078}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#173b4c 0,transparent 48%),var(--bg);color:var(--text);font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+main{width:min(760px,100%);margin:auto;padding:28px 17px 50px}.brand{display:flex;align-items:center;gap:12px;margin:8px 0 35px}.logo{width:43px;height:43px;border-radius:14px;background:linear-gradient(135deg,#62edb0,#58aaff);display:grid;place-items:center;color:#07141a;font-weight:900;font-size:23px}.brand strong{font-size:16px;letter-spacing:.5px}.brand small{display:block;color:var(--muted);margin-top:4px}
+h1{font-size:clamp(34px,8vw,48px);line-height:1.04;margin:0 0 12px;letter-spacing:-1.8px}.green{color:var(--green)}.intro{color:var(--muted);line-height:1.6;margin:0 0 25px}.panel{background:linear-gradient(150deg,#152230,#101822);border:1px solid var(--line);border-radius:20px;padding:19px;margin:15px 0;box-shadow:0 12px 35px #0003}.eyebrow{font-size:11px;color:#91a8bd;text-transform:uppercase;letter-spacing:1.5px;font-weight:800;margin-bottom:13px}
+label{display:block;font-size:13px;color:#c0ccda;margin-bottom:8px}input{width:100%;border:1px solid #35495d;border-radius:12px;background:#09121c;color:white;padding:15px 13px;font-size:14px;outline:none}input:focus{border-color:var(--green);box-shadow:0 0 0 3px #63e6ad1b}.actions{display:flex;gap:10px;margin-top:12px}button{border:0;border-radius:12px;padding:14px 17px;font-weight:800;font-size:14px;cursor:pointer}.primary{background:linear-gradient(100deg,#63e6ad,#62baff);color:#07141a;flex:1}.secondary{background:#263647;color:#e3edf6}.hint{font-size:12px;color:var(--muted);line-height:1.55;margin:12px 0 0}#status{color:var(--muted);font-size:13px;margin:14px 3px;min-height:18px}.hidden{display:none!important}
+.verdict{display:flex;align-items:center;justify-content:space-between;gap:14px}.score{font-size:48px;font-weight:900;letter-spacing:-2px}.pill{border-radius:999px;padding:9px 13px;font-size:12px;font-weight:900;letter-spacing:.5px;background:#263444}.risk{color:var(--amber)}.avoid{color:var(--red)}.candidate{color:var(--green)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.metric{background:#0b141e;border:1px solid #223346;border-radius:13px;padding:13px;min-width:0}.metric small{display:block;color:var(--muted);font-size:11px;margin-bottom:7px}.metric b{font-size:17px;overflow-wrap:anywhere}.subhead{font-size:16px;margin:20px 0 9px}.note{font-size:13px;color:#adbdcc;line-height:1.65}.row{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #263545;padding:10px 0;font-size:13px}.row:last-child{border:0}.row span:first-child{color:var(--muted)}a{color:#82caff;text-decoration:none}.foot{color:#77899d;font-size:11px;line-height:1.65;text-align:center;margin:25px 8px}
+@media(min-width:620px){main{padding-top:42px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style></head><body><main>
+<div class="brand"><div class="logo">S</div><div><strong>SOLANA MEME SCOUT</strong><small>Market intelligence · première bêta</small></div></div>
+<h1>Repère les risques.<br><span class="green">Avant d'entrer.</span></h1>
+<p class="intro">Analyse un token Solana avec des données de marché publiques. Sans connecter ton wallet, sans transaction et sans payer d'abonnement.</p>
+<section class="panel"><div class="eyebrow">Analyse à la demande</div>
+<label for="mint">Adresse du token (Mint address)</label><input id="mint" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Colle l'adresse du token Solana…">
+<div class="actions"><button class="primary" id="analyse">Analyser le token ↗</button><button class="secondary" id="example">Exemple</button></div>
+<p class="hint">Colle l'adresse du token, puis lance l'analyse. Les données de marché proviennent de DexScreener.</p></section>
+<div id="status" role="status"></div>
+<section id="results" class="hidden">
+<div class="panel"><div class="eyebrow">Verdict indicatif</div><div class="verdict"><div><div class="score" id="score">—</div><div class="note">Risque estimé / 100 · plus le score est haut, plus le risque visible est élevé</div></div><div class="pill risk" id="verdict">WAIT</div></div><p class="note" id="reason"></p></div>
+<div class="panel"><div class="eyebrow">Données de marché</div><h2 id="tokenName" style="margin:0 0 15px;font-size:21px">Token</h2><div class="grid" id="metrics"></div>
+<h3 class="subhead">Activité récente</h3><div id="activity"></div><h3 class="subhead">Points de vigilance</h3><div id="warnings" class="note"></div><p class="hint" id="updated"></p></div></section>
+<div class="panel"><div class="eyebrow">Fonctions de cette bêta</div><p class="note">✓ Prix, liquidité, volume, capitalisation et variations.<br>✓ Achats/ventes et comparaison des paires Solana.<br>✓ Première estimation du risque à partir des données visibles.<br><br><b>Prochaines étapes :</b> holders et concentration, wallets du développeur, autorités mint/freeze, analyse RugCheck et suivi des performances des signaux.</p></div>
+<p class="foot">Outil expérimental d'aide à l'analyse, pas un conseil financier. Les données peuvent être incomplètes ou retardées. Un score faible ne signifie pas qu'un token est sûr. Aucun achat ni vente n'est effectué.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const fmt=(n,d=2)=>{if(n===null||n===undefined||!Number.isFinite(Number(n)))return"—";n=Number(n);return new Intl.NumberFormat("fr-FR",{notation:n>=100000?"compact":"standard",maximumFractionDigits:d}).format(n)};
+const money=n=>n==null?"—":"$"+fmt(n,n<0.01?8:2);
+const metric=(label,value)=>'<div class="metric"><small>'+label+'</small><b>'+value+'</b></div>';
+const safe=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function analyse(){
+ const address=$("mint").value.trim();if(!address){$("status").textContent="Colle d'abord l'adresse Mint du token.";return}
+ $("results").classList.add("hidden");$("status").textContent="Récupération des données publiques…";$("analyse").disabled=true;
+ try{
+  const response=await fetch("https://api.dexscreener.com/latest/dex/tokens/"+encodeURIComponent(address));
+  if(!response.ok)throw new Error("DexScreener ne répond pas ("+response.status+"). Réessaie.");
+  const data=await response.json();const pairs=(data.pairs||[]).filter(p=>(p.chainId||"").toLowerCase()==="solana");
+  if(!pairs.length)throw new Error("Aucune paire Solana trouvée. Vérifie l'adresse du token ou réessaie plus tard.");
+  pairs.sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0));const p=pairs[0],t=p.baseToken||{};
+  const liq=p.liquidity?.usd??null,vol=p.volume?.h24??null,tx=p.txns?.h24,mc=p.marketCap??p.fdv??null,change=p.priceChange?.h24??null;
+  let score=0,flags=[];
+  if(liq==null){score+=20;flags.push("Liquidité non renseignée.");}else if(liq<5000){score+=35;flags.push("Liquidité très faible (moins de 5 000 $).");}else if(liq<20000){score+=22;flags.push("Liquidité faible (moins de 20 000 $).");}else if(liq<50000){score+=10;flags.push("Liquidité encore limitée (moins de 50 000 $).");}
+  if(vol==null){score+=12;flags.push("Volume 24 h indisponible.");}else if(vol<1000){score+=18;flags.push("Volume 24 h très faible.");}else if(vol<10000){score+=8;flags.push("Volume 24 h limité.");}
+  if(!tx||tx.buys==null||tx.sells==null){score+=10;flags.push("Détail achats/ventes incomplet.");}else if(tx.buys+tx.sells<20){score+=12;flags.push("Très peu de transactions sur 24 h.");}
+  if(change==null){score+=8;flags.push("Variation du prix indisponible.");}else if(Math.abs(change)>100){score+=18;flags.push("Variation supérieure à 100 % sur 24 h : volatilité extrême.");}else if(Math.abs(change)>50){score+=10;flags.push("Forte volatilité sur 24 h.");}
+  if(mc==null){score+=8;flags.push("Capitalisation/FDV non renseignée.");}
+  if(pairs.length===1)flags.push("Une seule paire détectée.");
+  score=Math.min(100,score);const verdict=score>=70?"AVOID":score>=40?"WAIT":"BUY CANDIDATE";
+  $("score").textContent=score;$("verdict").textContent=verdict;$("verdict").className="pill "+(score>=70?"avoid":score>=40?"risk":"candidate");
+  $("reason").textContent=score>=70?"Plusieurs signaux défavorables ou données manquantes : prudence maximale.":score>=40?"Les informations visibles ne permettent pas de conclure favorablement. Attendre des données plus solides.":"Les indicateurs de marché visibles sont relativement moins défavorables. La sécurité du token reste toutefois non vérifiée.";
+  $("tokenName").textContent=(t.name||"Token inconnu")+" ("+(t.symbol||"—")+")";
+  $("metrics").innerHTML=metric("Prix",money(Number(p.priceUsd)))+metric("Liquidité",money(liq))+metric("Volume 24 h",money(vol))+metric("Market cap / FDV",money(mc))+metric("Variation 24 h",change==null?"—":(change>0?"+":"")+fmt(change)+" %")+metric("Paires Solana",fmt(pairs.length,0));
+  $("activity").innerHTML='<div class="row"><span>Achats / 24 h</span><b>'+fmt(tx?.buys,0)+'</b></div><div class="row"><span>Ventes / 24 h</span><b>'+fmt(tx?.sells,0)+'</b></div><div class="row"><span>DEX</span><b>'+safe(p.dexId||"—")+'</b></div><div class="row"><span>Âge de la paire</span><b>'+(p.pairCreatedAt?fmt((Date.now()-p.pairCreatedAt)/86400000,1)+" jours":"—")+'</b></div><div class="row"><span>Explorer</span><b><a href="'+safe(p.url||"#")+'" target="_blank" rel="noopener">Ouvrir la paire ↗</a></b></div>';
+  $("warnings").innerHTML=(flags.length?flags.map(x=>"• "+safe(x)).join("<br>"):"Aucun signal de marché majeur détecté.")+"<br><br><b>Non vérifié dans cette version :</b> concentration des holders, wallets du développeur, autorités mint/freeze, LP lock/burn et risques du contrat. Le score n'intègre pas ces risques.";
+  $("updated").textContent="Données reçues : "+new Date().toLocaleString("fr-FR")+" · Paire la plus liquide sélectionnée.";
+  $("results").classList.remove("hidden");$("status").textContent="Analyse terminée.";
+ }catch(e){$("status").textContent=e.message||"Erreur inattendue."}
+ finally{$("analyse").disabled=false}
+}
+$("analyse").addEventListener("click",analyse);$("mint").addEventListener("keydown",e=>{if(e.key==="Enter")analyse()});
+$("example").addEventListener("click",()=>{$("mint").value="So11111111111111111111111111111111111111112";$("status").textContent="Exemple SOL rempli. Appuie sur Analyser."});
+</script></body></html>
