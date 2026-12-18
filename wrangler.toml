@@ -1,0 +1,6 @@
+name = "solana-meme-scout-ai"
+main = "worker/index.js"
+compatibility_date = "2026-12-18"
+
+[ai]
+binding = "AI"
