@@ -38,6 +38,7 @@ jobs:
         with:
           artifact_name: solana-meme-scout-pages
       - name: Smoke test live site and DexScreener
+        if: always()
         run: |
           node --input-type=module <<'NODE'
           const page = await fetch('https://642z8sv5n4-design.github.io/solana-meme-scout/?smoke=1');
