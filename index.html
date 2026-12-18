@@ -7,7 +7,7 @@
 <div class="brand"><div class="logo">S</div><div><b>SOLANA MEME SCOUT</b><small>Analyse multi-sources · bêta expérimentale</small></div></div>
 <h1>Comprendre le token.<br><span class="green">Voir les risques.</span></h1>
 <p class="intro">Analyse le marché, la sécurité, les détenteurs et les signaux sociaux accessibles. Aucun wallet à connecter, aucune transaction et aucune clé privée demandée.</p>
-<section class="panel"><div class="eyebrow">Analyse à la demande</div><label for="mint">Adresse du token Solana (Mint)</label><input id="mint" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Colle ici l'adresse du token…"><div class="actions"><button class="primary" id="analyse">Lancer l'analyse complète ↗</button><button class="secondary" id="example">Exemple</button></div><p class="hint">Sources : DexScreener pour le marché, RugCheck pour les risques on-chain. Certaines données peuvent être absentes ou mises en cache.</section>
+<section class="panel"><div class="eyebrow">Recherche et analyse</div><label for="tokenSearch">Rechercher un token par nom ou ticker</label><div class="actions"><input id="tokenSearch" autocomplete="off" autocapitalize="off" placeholder="Ex. BONK, WIF, POPCAT…" style="flex:1;min-width:0"><button class="secondary" id="searchToken" type="button">Rechercher</button></div><div id="searchResults" class="hint" style="margin-top:10px"></div><label for="mint">Ou coller directement l’adresse du token Solana (Mint)</label><input id="mint" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Colle ici l'adresse du token…"><div class="actions"><button class="primary" id="analyse">Lancer l'analyse complète ↗</button><button class="secondary" id="example">Exemple</button></div><p class="hint">Sources : DexScreener pour le marché, RugCheck pour les risques on-chain. Certaines données peuvent être absentes ou mises en cache.</section>
 <div id="status" role="status"></div>
 <section id="results" class="hidden">
 <div class="panel"><div class="eyebrow">Résumé en langage simple</div><div class="verdict"><div><div class="score" id="score">—</div><div class="note">Indice de risque estimé / 100 · plus il est élevé, plus les risques détectés sont importants</div></div><div class="pill risk" id="verdict">EN ATTENTE</div></div><div class="bar"><i id="scorebar" style="width:0%"></i></div><p class="note" id="reason"></p><div id="confidence" class="tag">Fiabilité des données : inconnue</div></div>
@@ -115,6 +115,24 @@ async function analyse(){
  }catch(e){$("status").textContent=e.message||"Erreur inattendue."}
  finally{$("analyse").disabled=false}
 }
+async function searchTokens(){
+ const q=$("tokenSearch").value.trim(),box=$("searchResults"),btn=$("searchToken");
+ if(q.length<2){box.textContent="Entre au moins 2 caractères.";return}
+ btn.disabled=true;box.textContent="Recherche des tokens sur DexScreener…";
+ try{
+  const r=await fetch("https://api.dexscreener.com/latest/dex/search/?q="+encodeURIComponent(q));
+  if(!r.ok)throw Error("Recherche indisponible ("+r.status+")");
+  const data=await r.json(),pairs=(data.pairs||[]).filter(p=>(p.chainId||"").toLowerCase()==="solana"&&p.baseToken?.address);
+  const seen=new Set(),tokens=[];
+  for(const p of pairs){const a=p.baseToken.address;if(!seen.has(a)){seen.add(a);tokens.push({address:a,name:p.baseToken.name||"Token",symbol:p.baseToken.symbol||"—",price:p.priceUsd,liquidity:p.liquidity?.usd,fdv:p.fdv,pair:p.pairAddress,dex:p.dexId});}}
+  if(!tokens.length){box.textContent="Aucun token Solana trouvé. Essaie un ticker ou colle directement l’adresse Mint.";return}
+  box.innerHTML=tokens.slice(0,8).map((t,i)=>'<button type="button" class="secondary" data-token-index="'+i+'" style="display:block;width:100%;text-align:left;margin:7px 0;padding:12px"><b>'+safe(t.name)+' ('+safe(t.symbol)+')</b><br><span class="hint">Prix : '+(t.price?"$"+safe(t.price):"—")+' · Liquidité : '+(t.liquidity?"$"+fmt(t.liquidity):"—")+' · DEX : '+safe(t.dex||"—")+'</span><br><span class="hint">'+safe(t.address)+'</span></button>').join("");
+  box.querySelectorAll("[data-token-index]").forEach(el=>el.addEventListener("click",()=>{$("mint").value=tokens[Number(el.dataset.tokenIndex)].address;$("status").textContent="Token sélectionné. Appuie sur « Lancer l’analyse complète ».";box.innerHTML='<span class="good">Token sélectionné : '+safe(tokens[Number(el.dataset.tokenIndex)].name)+' ('+safe(tokens[Number(el.dataset.tokenIndex)].symbol)+')</span>';}));
+ }catch(e){box.textContent=e.message||"Erreur pendant la recherche."}
+ finally{btn.disabled=false}
+}
+$("searchToken").addEventListener("click",searchTokens);
+$("tokenSearch").addEventListener("keydown",e=>{if(e.key==="Enter")searchTokens()});
 $("analyse").addEventListener("click",analyse);$("mint").addEventListener("keydown",e=>{if(e.key==="Enter")analyse()});
 $("example").addEventListener("click",()=>{$("mint").value="So11111111111111111111111111111111111111112";$("status").textContent="Exemple SOL rempli. Appuie sur Analyser."});
 $("socialcalc").addEventListener("click",()=>{const v=Number($("views").value),l=Number($("likes").value),r=Number($("reposts").value),c=Number($("replies").value);if(!v){$("socialresult").textContent="Entre au moins le nombre de vues.";return}const rate=(l+r+c)/v*100;$("socialresult").textContent="Engagement déclaré : "+fmt(rate,2)+" % ("+fmt(l+r+c,0)+" interactions pour "+fmt(v,0)+" vues). Chiffres saisis manuellement, non vérifiés et sans détection de bots."});
