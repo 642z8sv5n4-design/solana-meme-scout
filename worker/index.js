@@ -49,11 +49,12 @@ async function paceRpcRequest(){
  rpcLastStartedAt=Date.now();
  release();
 }
+function redactRpcSecrets(value){return String(value??"").replace(/(https?:\/\/[^?\s]+)\?[^\s]*/g,"$1?[paramètres masqués]");}
+function safeRpcEndpoint(value){try{const u=new URL(value);return u.origin+u.pathname+(u.search?"?[paramètres masqués]":"");}catch{return "fournisseur RPC";}}
 async function rpcRequest(endpoint,body){
  let last;
- // Three bounded attempts per provider. The previous loop used <2 while
- // checking attempt===2, so its intended final retry could never execute.
- for(let attempt=0;attempt<2;attempt++){
+ // Trois tentatives bornées par fournisseur, avec délais progressifs.
+ for(let attempt=0;attempt<3;attempt++){
   await paceRpcRequest();
   try{
    const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(9000)});
@@ -84,7 +85,7 @@ async function rpc(method,params,heliusEndpoint=null){
    if(!j||!Object.prototype.hasOwnProperty.call(j,"result"))throw Error("Réponse RPC sans résultat");
    rpcPreferredEndpoint=endpoint;return j.result;
   }catch(e){
-   errors.push(endpoint+" : "+String(e.message||e));
+   errors.push(safeRpcEndpoint(endpoint)+" : "+redactRpcSecrets(e.message||e));
    if(endpoint===rpcPreferredEndpoint)rpcPreferredEndpoint=null;
   }
  }
@@ -127,7 +128,7 @@ async function rpcBatch(calls,heliusEndpoint=null){
    if(retry.length<pending.length)rpcPreferredEndpoint=endpoint;
    pending=retry;
   }catch(e){
-   last=endpoint+" : "+String(e.message||e);
+   last=safeRpcEndpoint(endpoint)+" : "+redactRpcSecrets(e.message||e);
    if(endpoint===rpcPreferredEndpoint)rpcPreferredEndpoint=null;
   }
  }
@@ -146,10 +147,10 @@ async function rpcBatchFast(calls,heliusEndpoint=null){
   try{
    await paceRpcRequest();
    const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(pending.map(x=>x.call)),signal:AbortSignal.timeout(9000)});
-   if(response.status===429){last=Error(endpoint+" : HTTP 429");await new Promise(resolve=>setTimeout(resolve,350));continue;}
-   if(!response.ok)throw Error(endpoint+" : HTTP "+response.status);
+   if(response.status===429){last=Error(safeRpcEndpoint(endpoint)+" : HTTP 429");await new Promise(resolve=>setTimeout(resolve,350));continue;}
+   if(!response.ok)throw Error(safeRpcEndpoint(endpoint)+" : HTTP "+response.status);
    const data=await response.json();
-   if(!Array.isArray(data))throw Error(endpoint+" : réponse batch invalide");
+   if(!Array.isArray(data))throw Error(safeRpcEndpoint(endpoint)+" : réponse batch invalide");
    const byId=new Map(data.map(item=>[String(item.id),item]));
    const retry=[];
    for(const item of pending){
@@ -160,7 +161,7 @@ async function rpcBatchFast(calls,heliusEndpoint=null){
    if(retry.length<pending.length)rpcPreferredEndpoint=endpoint;
    pending=retry;
   }catch(e){
-   last=Error(endpoint+" : "+String(e.message||e));
+   last=Error(safeRpcEndpoint(endpoint)+" : "+redactRpcSecrets(e.message||e));
    if(endpoint===rpcPreferredEndpoint)rpcPreferredEndpoint=null;
   }
  }
@@ -450,7 +451,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-49",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-50",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   const probeList=[...RPC_ENDPOINTS.map(endpoint=>({endpoint,label:endpoint})),...(heliusEndpoint?[{endpoint:heliusEndpoint,label:"Helius (clé configurée)"}]:[])];
@@ -473,7 +474,7 @@ export default{async fetch(req,env){
     const data=await batch.json();
     batchSupported=Array.isArray(data)&&data.some(x=>x.id==="probe-slot"&&typeof x.result==="number")&&data.some(x=>x.id==="probe-version"&&x.result);
    }catch(e){error=(error?error+" ; ":"")+"Batch : "+String(e.message||e)}
-   return {endpoint:provider.label,ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error};
+   return {endpoint:safeRpcEndpoint(provider.label),ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error:redactRpcSecrets(error)};
   }));
   const ok=probes.some(x=>x.slotOk&&x.batchSupported);
   return reply({ok,version:"meme-scout-20261218-49",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
@@ -504,7 +505,7 @@ export default{async fetch(req,env){
      return {address:entry.address,owner:info.owner||null,holderAccount:entry.address,pct,amount:raw,decimals:Number(supply?.value?.decimals??0),label:"",technical:false};
     }).filter(x=>x.pct>0).sort((a,b)=>b.pct-a.pct);
     return reply({ok:true,mint,source:"Solana RPC getTokenLargestAccounts",supply:total,decimals:Number(supply?.value?.decimals??0),topHolders:holders},200,o);
-   }catch(e){return reply({ok:false,error:"Impossible de récupérer les principaux détenteurs via Solana RPC : "+String(e.message||e)},502,o)}
+   }catch(e){return reply({ok:false,error:"Impossible de récupérer les principaux détenteurs via Solana RPC : "+redactRpcSecrets(e.message||e)},502,o)}
   }
   if(new URL(req.url).pathname==="/classify-holders"){
    const holders=Array.isArray(b.holders)?b.holders.slice(0,20):[];
