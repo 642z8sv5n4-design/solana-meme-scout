@@ -59,6 +59,66 @@ jobs:
             firstHolder: report.topHolders?.[0] || null,
             risks: report.risks?.slice?.(0, 3) || null
           }).slice(0, 1800));
+
+          // Independent live diagnostics: real token reports and Solana RPC providers.
+          const diagnosticTokens = [
+            ['BONK', 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'],
+            ['JUP', 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'],
+            ['WIF', 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm'],
+            ['DEPCAT', 'B4v7fATuSdtNsJximsbLXZ5wMenSvujfED71xe5ZxrPk']
+          ];
+          let rugcheckHolderTokens = 0;
+          for (const [name, mint] of diagnosticTokens) {
+            try {
+              const rr = await fetch('https://api.rugcheck.xyz/v1/tokens/' + mint + '/report', { signal: AbortSignal.timeout(15000) });
+              const j = rr.ok ? await rr.json() : {};
+              const holders = Array.isArray(j.topHolders) ? j.topHolders : [];
+              console.log('RugCheck live token diagnostic:', JSON.stringify({
+                name, http: rr.status, fields: Object.keys(j).slice(0, 35),
+                topHoldersCount: holders.length, firstHolder: holders[0] || null,
+                tokenSupply: j.token?.supply ?? null, creator: j.creator ?? null
+              }).slice(0, 2200));
+              if (holders.length >= 10) rugcheckHolderTokens++;
+            } catch (e) {
+              console.log('RugCheck live token diagnostic failed:', name, String(e));
+            }
+          }
+          console.log('RugCheck tokens with at least 10 top holders:', rugcheckHolderTokens, '/4');
+          const rpcCandidates = [
+            'https://solana-rpc.publicnode.com',
+            'https://api.mainnet-beta.solana.com',
+            'https://api.mainnet.solana.com'
+          ];
+          for (const endpoint of rpcCandidates) {
+            try {
+              const single = await fetch(endpoint, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getSlot', params: [] }),
+                signal: AbortSignal.timeout(10000)
+              });
+              const singleJson = await single.json();
+              let batchStatus = null, batchShape = null, batchError = null;
+              try {
+                const batch = await fetch(endpoint, {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify([
+                    { jsonrpc: '2.0', id: 11, method: 'getSlot', params: [] },
+                    { jsonrpc: '2.0', id: 12, method: 'getTokenLargestAccounts', params: ['DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', { commitment: 'confirmed' }] }
+                  ]),
+                  signal: AbortSignal.timeout(12000)
+                });
+                const bj = await batch.json();
+                batchStatus = batch.status;
+                batchShape = Array.isArray(bj) ? bj.map(x => ({ id: x.id, hasResult: Object.hasOwn(x, 'result'), error: x.error || null, resultCount: x.result?.value?.length ?? null })) : typeof bj;
+              } catch (e) { batchError = String(e); }
+              console.log('Solana RPC live diagnostic:', JSON.stringify({
+                endpoint, singleHttp: single.status, slot: singleJson.result ?? null,
+                singleError: singleJson.error || null, batchStatus, batchShape, batchError
+              }));
+            } catch (e) {
+              console.log('Solana RPC live diagnostic failed:', endpoint, String(e));
+            }
+          }
           const workerCandidates = [
             'https://solana-meme-scout-642.jrjnzd55c4.workers.dev',
             'https://solana-meme-scout-642.jrjnzd55n4.workers.dev'
