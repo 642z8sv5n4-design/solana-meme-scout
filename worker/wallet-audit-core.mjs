@@ -29,19 +29,25 @@ export function walletHistoryAddresses(prepared = []) {
     .filter(x => !x.technical)
     .flatMap(x => [
       x.walletAddress || x.address,
-      x.holderAccount || (x.tokenAccount ? x.address : null)
+      x.holderAccount || (x.tokenAccount ? x.address : null),
+      ...(Array.isArray(x.holderAccounts) ? x.holderAccounts : []),
+      x.tokenAccountAddress
     ])
     .filter(Boolean))];
 }
 
 export function mergeWalletSignatures(wallet, signatureMap) {
   const ownerAddress = wallet.walletAddress || wallet.address;
-  const tokenAccountAddress = wallet.holderAccount || (wallet.tokenAccount ? wallet.address : null);
+  const tokenAccountAddresses = [...new Set([
+    wallet.holderAccount,
+    ...(Array.isArray(wallet.holderAccounts) ? wallet.holderAccounts : []),
+    wallet.tokenAccountAddress,
+    wallet.tokenAccount ? wallet.address : null
+  ].filter(Boolean))];
   const merged = [
     ...(signatureMap.get(ownerAddress) || []),
-    ...(tokenAccountAddress && tokenAccountAddress !== ownerAddress
-      ? (signatureMap.get(tokenAccountAddress) || [])
-      : [])
+    ...tokenAccountAddresses.filter(address => address !== ownerAddress)
+      .flatMap(address => signatureMap.get(address) || [])
   ];
   return [...new Map(merged.filter(x => x?.signature).map(x => [x.signature, x])).values()]
     .sort((a, b) => (Number(b.blockTime) || 0) - (Number(a.blockTime) || 0));
