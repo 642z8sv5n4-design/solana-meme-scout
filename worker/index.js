@@ -337,7 +337,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-31",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-32",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   const probeList=[...RPC_ENDPOINTS.map(endpoint=>({endpoint,label:endpoint})),...(heliusEndpoint?[{endpoint:heliusEndpoint,label:"Helius (clé configurée)"}]:[])];
@@ -363,7 +363,7 @@ export default{async fetch(req,env){
    return {endpoint:provider.label,ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error};
   }));
   const ok=probes.some(x=>x.batchSupported);
-  return reply({ok,version:"meme-scout-20261218-29",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
+  return reply({ok,version:"meme-scout-20261218-32",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
  }
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
@@ -374,7 +374,7 @@ export default{async fetch(req,env){
    const holders=Array.isArray(b.holders)?b.holders.slice(0,20):[];
    const tokenPrograms=["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
    const prepared=holders.map(h=>({h,address:String(h.owner||h.address||""),holderAccount:String(h.holderAccount||(!h.owner?h.address:"")||"")}));
-   const unique=[...new Set(prepared.map(x=>x.address).filter(x=>x&&x!=="11111111111111111111111111111111"))];
+   const unique=[...new Set(prepared.flatMap(x=>[x.address,x.holderAccount]).filter(x=>x&&x!=="11111111111111111111111111111111"))];
    let accountMap=new Map(),batchError=null;
    const fetchAccountMap=async addresses=>{
     const out=new Map();
@@ -394,8 +394,13 @@ export default{async fetch(req,env){
    if(unique.length)accountMap=await fetchAccountMap(unique);
    const resolved=prepared.map(x=>{
     const v=accountMap.get(x.address);
-    const parsed=v?.data?.parsed?.info;
-    const tokenAccount=!!(v&&tokenPrograms.includes(v.owner)&&parsed?.owner);
+    const tokenAccountData=x.holderAccount?accountMap.get(x.holderAccount):null;
+    const parsedToken=tokenAccountData?.data?.parsed?.info;
+    const holderAccountIsToken=!!(tokenAccountData&&tokenPrograms.includes(tokenAccountData.owner)&&parsedToken?.owner);
+    const parsedOwner=v?.data?.parsed?.info;
+    const addressIsToken=!!(v&&tokenPrograms.includes(v.owner)&&parsedOwner?.owner);
+    const tokenAccount=holderAccountIsToken||addressIsToken;
+    const parsed=holderAccountIsToken?parsedToken:parsedOwner;
     return {...x,initialAccount:v||null,tokenAccount,walletAddress:tokenAccount?String(parsed.owner):x.address,holderMint:tokenAccount?String(parsed.mint||""):null};
    });
    const walletAddresses=[...new Set(resolved.filter(x=>x.tokenAccount).map(x=>x.walletAddress).filter(Boolean).filter(a=>!accountMap.has(a)))];
@@ -405,11 +410,11 @@ export default{async fetch(req,env){
     const {h,address,holderAccount,initialAccount,tokenAccount,walletAddress,holderMint}=x;
     if(address==="11111111111111111111111111111111")return {...h,address,owner:address,holderAccount:holderAccount||null,technical:true,nature:"PROGRAMME SOLANA",classificationReason:"Adresse du System Program Solana : compte technique, pas un détenteur individuel."};
     if(!address)return {...h,technical:false,nature:"INCONNU",classificationReason:"Adresse absente"};
-    if(!initialAccount&&batchError)return {...h,address,owner:address,holderAccount:holderAccount||null,technical:false,nature:"À VÉRIFIER",classificationReason:"Lecture RPC groupée indisponible : "+batchError};
-    if(!initialAccount)return {...h,address,owner:address,holderAccount:holderAccount||null,technical:false,nature:"COMPTE NON RÉSOLU",classificationReason:"Aucun compte retourné par le RPC ; impossible de confirmer sa nature."};
+    if(!initialAccount&&batchError&&!tokenAccount)return {...h,address,owner:address,holderAccount:holderAccount||null,technical:false,nature:"À VÉRIFIER",classificationReason:"Lecture RPC groupée indisponible : "+batchError};
+    if(!initialAccount&&!tokenAccount)return {...h,address,owner:address,holderAccount:holderAccount||null,technical:false,nature:"COMPTE NON RÉSOLU",classificationReason:"Aucun compte retourné par le RPC ni compte token SPL décodable ; impossible de confirmer sa nature."};
     if(tokenAccount&&!walletAddress)return {...h,address,owner:address,holderAccount:holderAccount||address,technical:false,nature:"COMPTE TOKEN NON RÉSOLU",classificationReason:"Le compte token n'a pas fourni de propriétaire décodable."};
     const walletAccount=tokenAccount?(ownerMap.get(walletAddress)||accountMap.get(walletAddress)||null):initialAccount;
-    if(tokenAccount&&!walletAccount)return {...h,address:walletAddress,owner:walletAddress,holderAccount:holderAccount||address,holderMint,technical:false,nature:"PROPRIÉTAIRE NON RÉSOLU",classificationReason:"Le compte token est identifié, mais son propriétaire n'a pas pu être lu."};
+    if(tokenAccount&&!walletAccount)return {...h,address:walletAddress,owner:walletAddress,holderAccount:holderAccount||address,holderMint,technical:false,nature:"PROPRIÉTAIRE SPL CONFIRMÉ (CONTRÔLEUR NON RÉSOLU)",classificationReason:"Le compte token SPL confirme cette adresse comme autorité propriétaire, mais le compte de l'autorité n'est pas résolu ; impossible d'exclure un PDA ou multisig."};
     const accountOwner=walletAccount?.owner||null,executable=!!walletAccount?.executable;
     const technical=!!executable||!!(accountOwner&&accountOwner!=="11111111111111111111111111111111"&&!tokenPrograms.includes(accountOwner));
     return {...h,address:walletAddress,owner:walletAddress,holderAccount:holderAccount||null,holderMint,technical,nature:technical?(executable?"PROGRAMME EXÉCUTABLE":"COMPTE CONTRÔLÉ PAR UN PROGRAMME"):"WALLET INDIVIDUEL (COMPTE SYSTEME)",accountOwner,executable,classificationReason:technical?"Adresse détenue par un programme Solana, pas un wallet individuel.":(tokenAccount?"Compte token décodé : propriétaire réel confirmé comme compte système Solana.":"Compte système Solana confirmé par le RPC ; l'historique des transactions est nécessaire pour évaluer son comportement.")};
