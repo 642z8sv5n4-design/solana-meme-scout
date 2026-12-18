@@ -10,11 +10,13 @@ export function assessWalletBehavior(input = {}) {
   const abnormalSolOut = solOut >= 5 && solOut > Math.max(solIn * 4, 2);
   const signals = [];
   if (tokenOut >= 2) signals.push("ventes/sorties répétées du token (" + tokenOut + ")");
-  if (failed >= 2) signals.push("transactions échouées répétées (" + failed + ")");
   if (abnormalSolOut) signals.push("sorties SOL anormalement élevées (" + solOut.toFixed(3) + " SOL)");
   if (repeatedTransfers) signals.push("transferts sortants répétés vers la même adresse");
   if (linkedToSuspect) signals.push("lien de transfert direct avec un wallet déjà classé SUSPECT");
-  const confidencePct = Math.max(0, Math.min(95, usable * 15 - unavailable * 10 - failed * 5));
+  const attempted = usable + failed + unavailable;
+  const retrievalCompleteness = attempted ? usable / attempted : 0;
+  const evidenceDepth = Math.min(1, usable / 5);
+  const confidencePct = Math.round(100 * evidenceDepth * retrievalCompleteness * (usable >= 5 ? 0.95 : 0.7));
   if (signals.length) return {
     status: "SUSPECT",
     reliabilityScore: Math.max(5, Math.min(49, 45 - signals.length * 10)),
