@@ -535,7 +535,7 @@ jobs:
               individual: cj.classifications.filter(x => x.nature === 'WALLET SOLANA NATIF (SYSTEM PROGRAM)').length,
               unresolved: cj.classifications.filter(x => !x.technical && x.nature !== 'WALLET SOLANA NATIF (SYSTEM PROGRAM)').length }));
             if (token.full) {
-              const holderLimit = Number(marketCapUsd) < 500000 ? 10 : 20;
+              const holderLimit = marketCapUsd !== null && marketCapUsd !== undefined && marketCapUsd !== "" && Number.isFinite(Number(marketCapUsd)) && Number(marketCapUsd) < 500000 ? 10 : 20;
               const targetHolders = auditHolders.filter(x => !x.technical && x.address !== report.creator).slice(0, holderLimit);
               const expected = [...new Set([...(report.creator ? [report.creator] : []), ...targetHolders.map(x => x.address)].filter(Boolean))];
               const marketResponse = await fetch('https://api.dexscreener.com/latest/dex/tokens/' + token.mint);
