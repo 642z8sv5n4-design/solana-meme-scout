@@ -49,15 +49,17 @@ export function mergeWalletSignatures(wallet, signatureMap) {
 
 export function repeatedSuspectOutgoingLinks(transfers, statusByAddress, usableTransactions = 0) {
   if (usableTransactions < 3) return [];
-  const counts = {};
+  const signaturesByAddress = new Map();
+  let anonymousId = 0;
   for (const transfer of transfers || []) {
     if (transfer?.direction !== "SORTANT") continue;
     const address = transfer.counterparty;
     if (!address || statusByAddress.get(address) !== "SUSPECT") continue;
-    counts[address] = (counts[address] || 0) + 1;
+    if (!signaturesByAddress.has(address)) signaturesByAddress.set(address, new Set());
+    signaturesByAddress.get(address).add(transfer.signature || "anonymous-" + (++anonymousId));
   }
-  return Object.entries(counts)
-    .filter(([, count]) => count >= 2)
+  return [...signaturesByAddress.entries()]
+    .filter(([, signatures]) => signatures.size >= 2)
     .map(([address]) => address);
 }
 
