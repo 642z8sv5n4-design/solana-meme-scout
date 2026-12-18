@@ -185,14 +185,26 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
    for(const call of chunk)transactionMap.set(call.id,null);
   }
  }
- // Certains RPC acceptent les lots mais omettent des transactions archivées :
- // retenter individuellement uniquement les transactions manquantes, Helius en premier.
- for(const call of transactionRequests){
-  if(transactionMap.get(call.id))continue;
-  try{
-   const tx=await rpc("getTransaction",call.params,heliusEndpoint);
-   if(tx)transactionMap.set(call.id,tx);
-  }catch(e){transactionError=transactionError||String(e.message||e)}
+ // Certains RPC omettent des transactions archivées dans les gros lots.
+ // Refaire deux petits lots uniquement pour les éléments manquants évite
+ // des centaines d'appels individuels séquentiels et respecte mieux les quotas.
+ for(let pass=0;pass<2;pass++){
+  const missingCalls=transactionRequests.filter(call=>!transactionMap.get(call.id));
+  if(!missingCalls.length)break;
+  let recovered=0;
+  for(let i=0;i<missingCalls.length;i+=10){
+   const chunk=missingCalls.slice(i,i+10);
+   try{
+    const retried=await rpcBatch(chunk,heliusEndpoint);
+    for(let j=0;j<chunk.length;j++){
+     if(retried[j]){
+      transactionMap.set(chunk[j].id,retried[j]);
+      recovered++;
+     }
+    }
+   }catch(e){transactionError=transactionError||String(e.message||e)}
+  }
+  if(!recovered)break;
  }
  const results=prepared.map(x=>{
   const address=x.walletAddress||x.address;
@@ -308,7 +320,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-28",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-29",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   const probeList=[...RPC_ENDPOINTS.map(endpoint=>({endpoint,label:endpoint})),...(heliusEndpoint?[{endpoint:heliusEndpoint,label:"Helius (clé configurée)"}]:[])];
