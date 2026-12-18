@@ -17,7 +17,12 @@ for (const [name, input, expected] of cases) {
   const result = assessWalletBehavior(input);
   assert.equal(result.status, expected, name + ": mauvais statut");
   assert.ok(result.reason.length > 10, name + ": justification absente");
-  console.log("PASS", name, "=>", result.status);
+  assert.ok(Number.isFinite(result.reliabilityScore) && result.reliabilityScore >= 0 && result.reliabilityScore <= 100, name + ": score invalide");
+  assert.ok(Number.isFinite(result.confidencePct) && result.confidencePct >= 0 && result.confidencePct <= 100, name + ": confiance invalide");
+  if (expected === "INDÉTERMINÉ") assert.equal(result.reliabilityScore, 50, name + ": score neutre attendu sans preuve suffisante");
+  if (expected === "FIABLE") assert.ok(result.reliabilityScore >= 70, name + ": score FIABLE trop bas");
+  if (expected === "SUSPECT") assert.ok(result.reliabilityScore < 50, name + ": score SUSPECT doit rester sous 50");
+  console.log("PASS", name, "=>", result.status, result.reliabilityScore + "/100", "confiance", result.confidencePct + "%");
 }
 
 const prepared = [
