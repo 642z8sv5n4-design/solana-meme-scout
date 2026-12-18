@@ -40,6 +40,8 @@ jobs:
           artifact_name: solana-meme-scout-pages
       - name: Smoke test live site and DexScreener
         if: always()
+        env:
+          HELIUS_API_KEY: ${{ secrets.HELIUS_API_KEY }}
         run: |
           node --input-type=module <<'NODE'
           const qualifiedHolderCoverage = (holders, histories) => {
@@ -164,7 +166,7 @@ jobs:
             body: JSON.stringify({ mint: localMint, holders: localTop.map(h => ({
               address: h.owner || h.address, owner: h.owner || '', holderAccount: h.address, pct: h.pct
             })) })
-          }), {});
+          }), { HELIUS_API_KEY: process.env.HELIUS_API_KEY || "" });
           const localClass = await localClassResponse.json();
           if (!localClassResponse.ok || localClass.classifications?.length !== localTop.length) throw new Error('Local Worker test: holder classification count mismatch');
           const localMap = new Map();
@@ -182,7 +184,7 @@ jobs:
             method: 'POST', headers: { Origin: localOrigin, 'Content-Type': 'application/json' },
             body: JSON.stringify({ token: localMint, name: 'DEPCAT', symbol: 'DEPCAT',
               onchain: { creator: localReport.creator ? { address: localReport.creator } : null, topHolders: localHolders }, urls: [] })
-          }), {});
+          }), { HELIUS_API_KEY: process.env.HELIUS_API_KEY || "" });
           const localAudit = await localAuditResponse.json();
           const localHistories = Array.isArray(localAudit.walletHistory) ? localAudit.walletHistory : [];
           const localReturned = new Set(localHistories.map(x => x.address));
@@ -226,7 +228,7 @@ jobs:
             body: JSON.stringify({ mint: localBonkMint, holders: localBonkTop.map(h => ({
               address: h.owner || h.address, owner: h.owner || '', holderAccount: h.address, pct: h.pct
             })) })
-          }), {});
+          }), { HELIUS_API_KEY: process.env.HELIUS_API_KEY || "" });
           const localBonkClass = await localBonkClassResponse.json();
           if (!localBonkClassResponse.ok || localBonkClass.classifications?.length !== localBonkTop.length) {
             throw new Error('Local Worker test: BONK holder classification count mismatch');
@@ -247,7 +249,7 @@ jobs:
             body: JSON.stringify({ token: localBonkMint, name: 'BONK', symbol: 'BONK',
               onchain: { creator: localBonkReport.creator ? { address: localBonkReport.creator } : null,
                 topHolders: localBonkHolders }, urls: [] })
-          }), {});
+          }), { HELIUS_API_KEY: process.env.HELIUS_API_KEY || "" });
           const localBonkAudit = await localBonkAuditResponse.json();
           const localBonkHistories = Array.isArray(localBonkAudit.walletHistory) ? localBonkAudit.walletHistory : [];
           const localBonkReturned = new Set(localBonkHistories.map(x => x.address));
