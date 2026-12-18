@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks, transactionTokenFlow, walletAlertRate, aggregateHolderAccounts, selectWalletEvidenceSample } from "./wallet-audit-core.mjs";
+import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks, transactionTokenFlow, walletAlertRate, aggregateHolderAccounts, selectWalletEvidenceSample, normalizeHeliusHistoryRecord } from "./wallet-audit-core.mjs";
 const cases = [
   ["historique propre de 5 transactions", { usableTransactions: 5 }, "FIABLE"],
   ["historique insuffisant", { usableTransactions: 4 }, "INDÉTERMINÉ"],
@@ -28,6 +28,23 @@ for (const [name, input, expected] of cases) {
   if (name.startsWith("transactions manquantes")) assert.ok(result.confidencePct < 95, name + ": les données manquantes doivent réduire la confiance");
   console.log("PASS", name, "=>", result.status, result.reliabilityScore + "/100", "confiance", result.confidencePct + "%");
 }
+
+const heliusFullRecord = {
+  slot: 123,
+  transactionIndex: 4,
+  transaction: { signatures: ["helius-signature-1"], message: { accountKeys: [] } },
+  meta: { err: null },
+  blockTime: 1700000000
+};
+assert.deepEqual(normalizeHeliusHistoryRecord(heliusFullRecord), {
+  signature: "helius-signature-1",
+  blockTime: 1700000000,
+  err: null,
+  raw: heliusFullRecord
+});
+assert.equal(normalizeHeliusHistoryRecord({ signature: "legacy-signature", blockTime: 10 }).signature, "legacy-signature");
+assert.equal(normalizeHeliusHistoryRecord({ transaction: { message: {} }, meta: {} }), null);
+console.log("PASS Helius getTransactionsForAddress full schema: signature extracted from transaction.signatures[0]");
 
 const prepared = [
   { address: "ownerA", walletAddress: "ownerA", holderAccount: "splA", technical: false },
