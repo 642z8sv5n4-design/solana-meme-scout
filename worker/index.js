@@ -1,5 +1,5 @@
 // Wallet audit: transaction-based FIABLE / SUSPECT / INDÉTERMINÉ verdicts.
-import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks } from "./wallet-audit-core.mjs";
+import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks, transactionTokenFlow } from "./wallet-audit-core.mjs";
 const ORIGIN="https://642z8sv5n4-design.github.io";
 const cors=o=>({"Access-Control-Allow-Origin":o===ORIGIN?ORIGIN:"null","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type","Vary":"Origin"});
 const reply=(d,s=200,o=ORIGIN)=>new Response(JSON.stringify(d),{status:s,headers:{...cors(o),"Content-Type":"application/json; charset=utf-8"}});
@@ -241,16 +241,16 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
    }
    const idx=keys.indexOf(x.walletAddress);if(idx>=0){const d=((tx.meta.postBalances?.[idx]||0)-(tx.meta.preBalances?.[idx]||0))/1e9;if(d>0)solIn+=d;else solOut+=Math.abs(d)}
    for(const k of keys){if(k&&k!==x.walletAddress)counterparties[k]=(counterparties[k]||0)+1}
-   const before=(tx.meta.preTokenBalances||[]).filter(v=>v.mint===mint&&v.owner===x.walletAddress).reduce((s,v)=>s+Number(v.uiTokenAmount?.uiAmountString||0),0);
-   const after=(tx.meta.postTokenBalances||[]).filter(v=>v.mint===mint&&v.owner===x.walletAddress).reduce((s,v)=>s+Number(v.uiTokenAmount?.uiAmountString||0),0);
-   if(after>before)tokenIn++;if(after<before)tokenOut++;
+   const tokenFlow=transactionTokenFlow(tx,mint,x.walletAddress);
+   if(tokenFlow.out)tokenOut++;
+   if(tokenFlow.in)tokenIn++;
   }
   const counterpartiesTop=Object.entries(counterparties).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([a,count])=>({address:a,count}));
   const oldest=list.length?list[list.length-1].blockTime:null,newest=list[0]?.blockTime||null;
   const usable=txs.filter((tx,i)=>!!tx?.meta&&!sample[i]?.err&&!tx.meta.err).length;
   const outgoingCounts={};
   for(const t of directTransfers.filter(t=>t.direction==="SORTANT"))outgoingCounts[t.counterparty]=(outgoingCounts[t.counterparty]||0)+1;
-  const repeatedTransfers=Object.entries(outgoingCounts).some(([address,n])=>n>=3&&walletAddresses.includes(address));
+  const repeatedTransfers=Object.entries(outgoingCounts).some(([address,n])=>n>=2&&address!==x.walletAddress);
   const unavailableTransactions=txs.filter(v=>!v).length;
   const assessment=assessWalletBehavior({usableTransactions:usable,failedTransactions:failed,unavailableTransactions,tokenOutflows:tokenOut,solIn,solOut,repeatedOutgoingCounterparty:repeatedTransfers});
   const data={...safeX,address:x.walletAddress,holderAccount:x.tokenAccount?x.address:(x.holderAccount||null),holderMint:x.holderMint||null,accountOwner:x.accountOwner,executable:x.executable,technicalAccount:false,accountKind:x.accountOwner==="11111111111111111111111111111111"?"WALLET_SYSTEM":"WALLET",signatureCountReturned:list.length,historySampled:usable,transactionsFetched:txs.filter(Boolean).length,failedTransactionsInSample:failed,firstObservedTimestamp:oldest,lastObservedTimestamp:newest,tokenInflowsInSample:tokenIn,tokenOutflowsInSample:tokenOut,solInInSample:Number(solIn.toFixed(4)),solOutInSample:Number(solOut.toFixed(4)),frequentCounterparties:counterpartiesTop,programs:Object.entries(programs).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([program,count])=>({program,count})),transactionsUnavailable:unavailableTransactions,directTransfers:directTransfers.slice(0,20),fundingSourcesInSample:[...new Set(directTransfers.filter(t=>t.direction==="ENTRANT").map(t=>t.counterparty))].slice(0,8),repeatedOutgoingCounterparty:repeatedTransfers};
