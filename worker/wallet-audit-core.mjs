@@ -96,8 +96,28 @@ export function repeatedSuspectOutgoingLinks(transfers, statusByAddress, usableT
     .map(([address]) => address);
 }
 
+const DEX_PROGRAM_IDS = new Set([
+  "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+  "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+  "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK",
+  "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C",
+  "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+  "9W959DqEETiGZocYWCQPaJ6sBmUzgfxXfqGeTEdp3aQP",
+  "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
+  "Eo7WjKq67rjJQSZxS6z3YkapzY3eMj6Xy8X5EQVn5UaB",
+  "cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG",
+  "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+  "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+  "PhoeNiXZ8ByJGLkxNfZRnkUfjvmuYqLR89jjFHGqdXY",
+  "2wT8Yq49kHgDzXuPxZSaeLaH1qbmGXtEyPy64bL7aD3c",
+  "opnb2LAfJYbRMAHHvqjCwQxanZn7ReEHp1k81EohpZb",
+  "LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj",
+  "dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN",
+  "EewxydAPCCVuNEyrVN68PuSYdQ7wKn27V9Gjeoi8dy3S"
+]);
+
 export function transactionTokenFlow(tx, mint, walletAddress) {
-  if (!tx?.meta || !mint || !walletAddress) return { in: false, out: false };
+  if (!tx?.meta || !mint || !walletAddress) return { in: false, out: false, swap: false, dexInteraction: false };
   const keys = (tx.transaction?.message?.accountKeys || []).map(k => typeof k === "string" ? k : k.pubkey);
   const balances = [...(tx.meta.preTokenBalances || []), ...(tx.meta.postTokenBalances || [])];
   const ownerByAccount = new Map();
@@ -108,25 +128,34 @@ export function transactionTokenFlow(tx, mint, walletAddress) {
     if (balance.owner) ownerByAccount.set(account, String(balance.owner));
     if (balance.mint) mintByAccount.set(account, String(balance.mint));
   }
+  const amount = balance => Number(balance?.uiTokenAmount?.uiAmountString ?? balance?.uiTokenAmount?.uiAmount ?? 0) || 0;
   let before = 0, after = 0;
+  const otherBefore = new Map(), otherAfter = new Map();
   for (const balance of tx.meta.preTokenBalances || []) {
-    if (balance.mint === mint && (balance.owner === walletAddress || ownerByAccount.get(keys[balance.accountIndex]) === walletAddress)) {
-      before += Number(balance.uiTokenAmount?.uiAmountString ?? balance.uiTokenAmount?.uiAmount ?? 0);
-    }
+    const account = keys[balance.accountIndex];
+    const owner = balance.owner || ownerByAccount.get(account);
+    if (balance.mint === mint && owner === walletAddress) before += amount(balance);
+    else if (balance.mint && balance.mint !== mint && owner === walletAddress) otherBefore.set(balance.mint, (otherBefore.get(balance.mint) || 0) + amount(balance));
   }
   for (const balance of tx.meta.postTokenBalances || []) {
-    if (balance.mint === mint && (balance.owner === walletAddress || ownerByAccount.get(keys[balance.accountIndex]) === walletAddress)) {
-      after += Number(balance.uiTokenAmount?.uiAmountString ?? balance.uiTokenAmount?.uiAmount ?? 0);
-    }
+    const account = keys[balance.accountIndex];
+    const owner = balance.owner || ownerByAccount.get(account);
+    if (balance.mint === mint && owner === walletAddress) after += amount(balance);
+    else if (balance.mint && balance.mint !== mint && owner === walletAddress) otherAfter.set(balance.mint, (otherAfter.get(balance.mint) || 0) + amount(balance));
   }
   let out = after < before, incoming = after > before;
   const instructions = [
     ...(tx.transaction?.message?.instructions || []),
-    ...(tx.meta.innerInstructions || []).flatMap(group => group.instructions || [])
+    ...((tx.meta.innerInstructions || []).flatMap(group => group.instructions || []))
   ];
+  let dexInteraction = false;
+  let explicitSwap = !!tx.events?.swap || !!tx.events?.tokenSwap;
   for (const instruction of instructions) {
     const info = instruction.parsed?.info;
     const type = String(instruction.parsed?.type || "").toLowerCase();
+    const programId = String(instruction.programId || instruction.program || "");
+    if (DEX_PROGRAM_IDS.has(programId)) dexInteraction = true;
+    if (type.includes("swap") || type.includes("route") || type.includes("exactin") || type.includes("exactout")) explicitSwap = true;
     if (!info || !["transfer", "transferchecked", "transfer_checked"].includes(type)) continue;
     const source = String(info.source || "");
     const destination = String(info.destination || "");
@@ -138,9 +167,16 @@ export function transactionTokenFlow(tx, mint, walletAddress) {
     if (sourceOwner === walletAddress || authority === walletAddress) out = true;
     if (destinationOwner === walletAddress) incoming = true;
   }
-  return { in: incoming, out };
+  const description = String(tx.description || "") + " " + String(tx.type || "");
+  if (/\b(swap|route|exact.?in|exact.?out)\b/i.test(description)) explicitSwap = true;
+  const otherTokenIn = [...otherAfter.entries()].some(([otherMint, value]) => value > (otherBefore.get(otherMint) || 0));
+  const otherTokenOut = [...otherBefore.entries()].some(([otherMint, value]) => value > (otherAfter.get(otherMint) || 0));
+  const walletIndex = keys.indexOf(walletAddress);
+  const solDelta = walletIndex >= 0 ? ((tx.meta.postBalances?.[walletIndex] || 0) - (tx.meta.preBalances?.[walletIndex] || 0)) / 1e9 : 0;
+  const pairedAssetFlow = (out && (otherTokenIn || solDelta > 0.0001)) || (incoming && (otherTokenOut || solDelta < -0.0001));
+  const swap = explicitSwap || (dexInteraction && pairedAssetFlow);
+  return { in: incoming, out, swap, dexInteraction, swapEvidence: explicitSwap ? "EXPLICIT" : (swap ? "DEX_ET_FLUX_ASSET" : null) };
 }
-
 
 export function walletHolderLimit(marketCapUsd = null) { const cap = Number(marketCapUsd); return Number.isFinite(cap) && marketCapUsd !== null && marketCapUsd !== "" && cap < 500_000 ? 10 : 20; }
 
