@@ -473,7 +473,7 @@ jobs:
             for (const w of audited) {
               if (!allowedStatuses.has(w.status)) throw new Error('Invalid wallet reliability status: ' + w.status);
               if (w.status === 'FIABLE' && (Number(w.historySampled || 0) < 5 || Number(w.failedTransactionsInSample || 0) > 0 || Number(w.transactionsUnavailable || 0) > 0 || Number(w.tokenOutflowsInSample || 0) > 1 || Number(w.repeatedOutgoingCounterparty || 0) > 0)) throw new Error('FIABLE status was assigned without sufficient clean transaction evidence: ' + w.address);
-              if (w.status === 'SUSPECT' && !(Number(w.tokenOutflowsInSample || 0) >= 2 || Number(w.failedTransactionsInSample || 0) >= 2 || (Number(w.solOutInSample || 0) >= 5 && Number(w.solOutInSample || 0) > Math.max(Number(w.solInInSample || 0) * 4, 2) || Number(w.repeatedOutgoingCounterparty || 0) > 0 || (w.linksToSuspectWallets || []).length > 0))) throw new Error('SUSPECT status has no matching measured risk signal: ' + w.address);
+              if (w.status === 'SUSPECT' && !(Number(w.tokenOutflowsInSample || 0) >= 2 || (w.linksToSuspectWallets || []).length > 0)) throw new Error('SUSPECT status has no matching measured risk signal: ' + w.address);
             }
             const deployedQualified = qualifiedHolderCoverage(auditHolders, audited);
             console.log('Wallet reliability rule checks passed:', JSON.stringify({ FIABLE: audited.filter(w => w.status === 'FIABLE').length, SUSPECT: audited.filter(w => w.status === 'SUSPECT').length, INDETERMINE: audited.filter(w => w.status === 'INDÉTERMINÉ').length, qualifiedHolderCoverage: deployedQualified }));
@@ -566,7 +566,7 @@ jobs:
               for (const w of histories) {
                 if (!allowedStatuses.has(w.status)) throw new Error(token.name + ': invalid wallet status ' + w.status);
                 if (w.status === 'FIABLE' && (Number(w.historySampled || 0) < 5 || Number(w.failedTransactionsInSample || 0) > 0 || Number(w.transactionsUnavailable || 0) > 0 || Number(w.tokenOutflowsInSample || 0) > 1 || Number(w.repeatedOutgoingCounterparty || 0) > 0)) throw new Error(token.name + ': unsupported FIABLE verdict for ' + w.address);
-                if (w.status === 'SUSPECT' && !(Number(w.tokenOutflowsInSample || 0) >= 2 || Number(w.failedTransactionsInSample || 0) >= 2 || (Number(w.solOutInSample || 0) >= 5 && Number(w.solOutInSample || 0) > Math.max(Number(w.solInInSample || 0) * 4, 2) || Number(w.repeatedOutgoingCounterparty || 0) > 0 || (w.linksToSuspectWallets || []).length > 0))) throw new Error(token.name + ': unsupported SUSPECT verdict for ' + w.address);
+                if (w.status === 'SUSPECT' && !(Number(w.tokenOutflowsInSample || 0) >= 2 || (w.linksToSuspectWallets || []).length > 0)) throw new Error(token.name + ': unsupported SUSPECT verdict for ' + w.address);
               }
               tokenFullAuditTests++;
             }
