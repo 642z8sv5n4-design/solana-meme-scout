@@ -218,31 +218,41 @@ async function inspectWallets(targets,mint,heliusEndpoint=null,heliusApiKey=null
  const historyAddresses=walletHistoryAddresses(prepared);
  const signatureMap=new Map(),heliusRawBySignature=new Map(),heliusCoveredAddresses=new Set();
  let signatureError=null,transactionError=null;
- // Helius Parsed Events fournit l'historique brut du wallet et de tous ses ATA
- // en une requête paginable, au lieu de multiplier signatures + getTransaction.
- if(heliusApiKey&&walletAddresses.length){
-  await mapLimit(walletAddresses,3,async address=>{
+ // Helius getTransactionsForAddress récupère en un seul appel les transactions
+ // brutes du wallet et de tous ses ATA (filters.tokenAccounts=all).
+ // Appels sérialisés pour respecter les limites de débit et éviter les 429 en rafale.
+ if(heliusApiKey&&heliusEndpoint&&walletAddresses.length){
+  await mapLimit(walletAddresses,1,async address=>{
    try{
-    const url="https://mainnet.helius-rpc.com/v1/parsed-events/transaction-history?api-key="+encodeURIComponent(heliusApiKey);
-    const response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({address,limit:10,sortOrder:"desc",status:"any",tokenAccounts:"all",rawTransaction:"jsonParsed"}),signal:AbortSignal.timeout(15000)});
-    if(!response.ok)throw Error("Helius Parsed Events HTTP "+response.status);
+    await new Promise(resolve=>setTimeout(resolve,180));
+    const requestBody={jsonrpc:"2.0",id:"history-"+address,method:"getTransactionsForAddress",params:[address,{transactionDetails:"full",limit:10,sortOrder:"desc",encoding:"jsonParsed",maxSupportedTransactionVersion:1,filters:{status:"any",tokenAccounts:"all"}}]};
+    let response=null;
+    for(let attempt=0;attempt<2;attempt++){
+     response=await fetch(heliusEndpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(requestBody),signal:AbortSignal.timeout(12000)});
+     if(response.status!==429||attempt===1)break;
+     const retryAfter=Number(response.headers.get("retry-after"))||1;
+     await new Promise(resolve=>setTimeout(resolve,Math.min(2500,Math.max(500,retryAfter*1000))));
+    }
+    if(!response?.ok)throw Error("Helius getTransactionsForAddress HTTP "+(response?.status||"indisponible"));
     const payload=await response.json();
-    if(!Array.isArray(payload?.data))throw Error("Helius Parsed Events : réponse historique invalide");
-    const records=payload.data.filter(x=>x?.signature);
+    if(payload?.error)throw Error("Helius getTransactionsForAddress RPC "+(payload.error.code||"error")+": "+(payload.error.message||"réponse refusée"));
+    if(!Array.isArray(payload?.result?.data))throw Error("Helius getTransactionsForAddress : réponse historique invalide");
+    const records=payload.result.data.filter(x=>x?.signature);
     if(!records.length)return;
     signatureMap.set(address,records.map(record=>{
-     const raw=record.rawTransaction||null;
-     const parsed=record.parsed||{};
-     const err=raw?.meta?.err??(parsed.transactionStatus==="ERROR"?(parsed.error||"transaction failed"):null);
+     const raw=record.meta&&record.transaction?record:(record.transaction?.meta?record.transaction:(record.rawTransaction||null));
+     const err=record.err??raw?.meta?.err??null;
      if(raw)heliusRawBySignature.set(record.signature,raw);
-     return {signature:record.signature,blockTime:parsed.blockTime??raw?.blockTime??null,err};
+     return {signature:record.signature,blockTime:record.blockTime??raw?.blockTime??null,err};
     }));
     const wallet=prepared.find(x=>x.walletAddress===address);
     for(const covered of [address,wallet?.holderAccount,wallet?.tokenAccountAddress,...(wallet?.holderAccounts||[])].filter(Boolean))heliusCoveredAddresses.add(covered);
-   }catch(e){signatureError=signatureError||"Helius Parsed Events : "+redactRpcSecrets(e.message||e);}
+   }catch(e){signatureError=signatureError||"Helius getTransactionsForAddress : "+redactRpcSecrets(e.message||e);}
   });
  }
- const rpcHistoryAddresses=historyAddresses.filter(address=>!heliusCoveredAddresses.has(address));
+ // Si Helius a échoué pour un wallet, le fallback RPC ne sonde que son adresse
+ // propriétaire (pas chaque ATA) afin de rester sous le plafond de sous-requêtes.
+ const rpcHistoryAddresses=(heliusApiKey?walletAddresses:historyAddresses).filter(address=>!heliusCoveredAddresses.has(address));
  for(let i=0;i<rpcHistoryAddresses.length;i+=10){
   const chunk=rpcHistoryAddresses.slice(i,i+10);
   const calls=chunk.map((address,j)=>({jsonrpc:"2.0",id:"sig-"+i+"-"+j,method:"getSignaturesForAddress",params:[address,{limit:30,commitment:"confirmed"}]}));
