@@ -123,9 +123,9 @@ D) SOCIAL — C'EST ESSENTIEL : analyse les publications X récupérées, le com
 E) SYNTHÈSE : verdict social séparé, verdict créateur, verdict wallets/détenteurs, puis verdict global À ÉVITER / ATTENDRE / CANDIDAT À ÉTUDIER. Un détenteur probablement individuel non classé de 20 % ou plus impose au minimum ATTENDRE ; 30 % ou plus impose À ÉVITER tant qu'il n'est pas clairement classé comme compte technique. La concentration reste un risque même si la nature est identifiée, sauf pool/burn confirmé.
 F) FORMAT : réponds en français, avec titres courts et tableaux ou listes très lisibles. Commence par un verdict global. Sépare FAITS, INDICES et INCONNU. Cite les adresses exactes quand utiles. N'invente aucune transaction, identité, statistique, publication, partenariat ou conclusion de fiabilité. Une page Solscan non chargée ne constitue pas un historique analysé. Pour chaque wallet de walletHistory, fournis obligatoirement son statut pré-calculé, sa nature si identifiable, et une justification courte basée sur les transactions réellement échantillonnées. Le statut pré-calculé est un indicateur de comportement observé, pas une garantie morale ou financière. Ne transforme jamais une donnée manquante en FIABLE. Si historySampled est inférieur à 3, conserve INDÉTERMINÉ. Si le statut est SUSPECT, explique précisément le signal mesuré. Si FIABLE, précise « aucun signal suspect détecté dans l'échantillon », jamais « wallet garanti fiable ». Mentionne les sources qui ont échoué et ce que cela empêche de conclure.`;
   const models=[
-   {id:"@cf/google/gemma-4-26b-a4b-it",options:{chat_template_kwargs:{enable_thinking:false}}},
-   {id:"@cf/zai-org/glm-4.7-flash",options:{reasoning_effort:"low"}},
-   {id:"@cf/qwen/qwen3.8-27b",options:{reasoning_effort:"low"}}
+   {id:"@cf/google/gemma-4-26b-a4b-it",timeout:18000,options:{chat_template_kwargs:{enable_thinking:false}}},
+   {id:"@cf/zai-org/glm-4.7-flash",timeout:12000,options:{reasoning_effort:"low"}},
+   {id:"@cf/qwen/qwen3.8-27b",timeout:12000,options:{reasoning_effort:"low"}}
   ];
   let answer=null,used=null,errors=[];
   for(const config of models){
