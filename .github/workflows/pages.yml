@@ -57,18 +57,28 @@ jobs:
             firstHolder: report.topHolders?.[0] || null,
             risks: report.risks?.slice?.(0, 3) || null
           }).slice(0, 1800));
-          const health = await fetch('https://solana-meme-scout-642.jrjnzd55c4.workers.dev/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io' } });
-          const healthData = await health.json();
-          console.log('Worker health:', health.status, JSON.stringify(healthData));
-          if (!health.ok || healthData.version !== 'meme-scout-20261218-3') throw new Error('Cloudflare Worker has not deployed the tested source version');
-          const worker = await fetch('https://solana-meme-scout-642.jrjnzd55c4.workers.dev', {
+          const workerCandidates = [
+            'https://solana-meme-scout-642.jrjnzd55c4.workers.dev',
+            'https://solana-meme-scout-642.jrjnzd55n4.workers.dev'
+          ];
+          let workerBase = null;
+          for (const candidate of workerCandidates) {
+            try {
+              const health = await fetch(candidate + '/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io' }, signal: AbortSignal.timeout(5000) });
+              const healthData = await health.json();
+              console.log('Worker health candidate:', candidate, health.status, JSON.stringify(healthData));
+              if (health.ok && healthData.version === 'meme-scout-20261218-3') { workerBase = candidate; break; }
+            } catch (e) { console.log('Worker candidate unavailable:', candidate, String(e)); }
+          }
+          if (!workerBase) throw new Error('Neither known Worker URL serves the tested source version');
+          const worker = await fetch(workerBase, {
             method: 'OPTIONS',
             headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Access-Control-Request-Method': 'POST' }
           });
           const allowed = worker.headers.get('access-control-allow-origin');
           if (worker.status !== 200 || allowed !== 'https://642z8sv5n4-design.github.io') throw new Error('Cloudflare Worker CORS/preflight failed: HTTP ' + worker.status + ', origin=' + allowed);
           console.log('Cloudflare Worker: CORS preflight passed');
-          const social = await fetch('https://solana-meme-scout-642.jrjnzd55c4.workers.dev', {
+          const social = await fetch(workerBase, {
             method: 'POST',
             headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
             signal: AbortSignal.timeout(52000),
