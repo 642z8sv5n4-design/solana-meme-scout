@@ -69,7 +69,7 @@ jobs:
               const health = await fetch(candidate + '/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io' }, signal: AbortSignal.timeout(5000) });
               const healthData = await health.json();
               console.log('Worker health candidate:', candidate, health.status, JSON.stringify(healthData));
-              if (health.ok && ['meme-scout-20261218-6'].includes(healthData.version)) { workerBase = candidate; workerVersion = healthData.version; break; }
+              if (health.ok && ['meme-scout-20261218-7'].includes(healthData.version)) { workerBase = candidate; workerVersion = healthData.version; break; }
             } catch (e) { console.log('Worker candidate unavailable:', candidate, String(e)); }
           }
           if (!workerBase) throw new Error('Neither known Worker URL serves the tested source version');
@@ -81,7 +81,7 @@ jobs:
           if (worker.status !== 200 || allowed !== 'https://642z8sv5n4-design.github.io') throw new Error('Cloudflare Worker CORS/preflight failed: HTTP ' + worker.status + ', origin=' + allowed);
           console.log('Cloudflare Worker: CORS preflight passed');
           console.log('Running live regression checks against Worker v6.');
-          if (workerVersion === 'meme-scout-20261218-6') {
+          if (workerVersion === 'meme-scout-20261218-7') {
           const knownPool = 'ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ';
           const poolCheckResponse = await fetch(workerBase + '/classify-holders', {
             method: 'POST',
@@ -131,6 +131,7 @@ jobs:
           console.log('Source coverage:', JSON.stringify(socialData.coverage || {}), '| sources=', JSON.stringify(socialData.sources || []));
           console.log('Social AI preview:', String(socialData.analysis || socialData.message || '').slice(0, 900));
           if (!social.ok || (!socialData.ok && socialData.mode !== 'classique')) throw new Error('Worker returned an unexpected response: HTTP ' + social.status);
+          if (!String(socialData.analysis || '').includes('RAPPORT AUTOMATIQUE DE SECOURS') && socialData.mode === 'classique') throw new Error('Deterministic fallback report is missing; the analysis would end without a usable report');
           if (!Array.isArray(socialData.walletHistory) || !socialData.walletHistory.length) throw new Error('Worker did not return the wallet audit');
           if (!socialData.walletHistory[0].technicalAccount || socialData.walletHistory[0].status !== 'INDÉTERMINÉ') throw new Error('Program account was not safely classified as technical/INDÉTERMINÉ');
           if (!Array.isArray(socialData.sources) || !socialData.sources.some(s => s.type.includes('détenteurs publique'))) throw new Error('Complementary holder source was not attempted');
