@@ -124,6 +124,20 @@ export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
  if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-10"},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
+  const probes=await Promise.all(RPC_ENDPOINTS.map(async endpoint=>{
+   const started=Date.now();
+   try{
+    const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"getSlot",params:[]}),signal:AbortSignal.timeout(6500)});
+    if(!r.ok)throw Error("HTTP "+r.status);
+    const j=await r.json();if(j.error)throw Error("RPC "+(j.error.code??"")+" "+(j.error.message||"erreur"));
+    if(typeof j.result!=="number")throw Error("Réponse sans slot");
+    return {endpoint,ok:true,slot:j.result,latencyMs:Date.now()-started};
+   }catch(e){return {endpoint,ok:false,error:String(e.message||e),latencyMs:Date.now()-started}}
+  }));
+  const ok=probes.some(x=>x.ok);
+  return reply({ok,version:"meme-scout-20261218-10",probes},ok?200:503,o);
+ }
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
  try{
@@ -165,7 +179,7 @@ export default{async fetch(req,env){
     if(!initialAccount&&batchError)return {...h,address,owner:address,holderAccount:holderAccount||null,technical:false,nature:"À VÉRIFIER",classificationReason:"Lecture RPC groupée indisponible : "+batchError};
     if(!initialAccount)return {...h,address,owner:address,holderAccount:holderAccount||null,technical:false,nature:"COMPTE NON RÉSOLU",classificationReason:"Aucun compte retourné par le RPC ; impossible de confirmer sa nature."};
     if(tokenAccount&&!walletAddress)return {...h,address,owner:address,holderAccount:holderAccount||address,technical:false,nature:"COMPTE TOKEN NON RÉSOLU",classificationReason:"Le compte token n'a pas fourni de propriétaire décodable."};
-    const walletAccount=tokenAccount?(ownerMap.get(walletAddress)||null):initialAccount;
+    const walletAccount=tokenAccount?(ownerMap.get(walletAddress)||accountMap.get(walletAddress)||null):initialAccount;
     if(tokenAccount&&!walletAccount)return {...h,address:walletAddress,owner:walletAddress,holderAccount:holderAccount||address,holderMint,technical:false,nature:"PROPRIÉTAIRE NON RÉSOLU",classificationReason:"Le compte token est identifié, mais son propriétaire n'a pas pu être lu."};
     const accountOwner=walletAccount?.owner||null,executable=!!walletAccount?.executable;
     const technical=!!executable||!!(accountOwner&&accountOwner!=="11111111111111111111111111111111"&&!tokenPrograms.includes(accountOwner));
