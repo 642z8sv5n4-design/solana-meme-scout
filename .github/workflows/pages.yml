@@ -175,8 +175,9 @@ jobs:
             missing: localMissing, sampledWithTransactions: localSampled,
             statuses: localHistories.map(x => x.status), coverage: localAudit.coverage
           }));
-          if (!localClassResponse.ok || localMissing.length || localHistories.length !== localExpected.length || !localSampled) {
-            throw new Error('Local Worker v23 integration failed: real top-holder wallet history is still incomplete');
+          if (!localClassResponse.ok || localMissing.length || localHistories.length !== localExpected.length ||
+              localSampled < Math.ceil(localExpected.length * 0.5)) {
+            throw new Error('Local Worker v23 DEPCAT integration failed: transaction-history coverage below 50% or wallet audit incomplete');
           }
           if (localAudit.coverage?.walletsInspected !== localHistories.length) throw new Error('Local Worker v23 coverage counter mismatch');
           console.log('LOCAL WORKER v22 DEPCAT: PASS — real holders classified and wallet transaction history retrieved.');
@@ -236,8 +237,16 @@ jobs:
             missing: localBonkMissing, sampledWithTransactions: localBonkSampled,
             statuses: localBonkHistories.map(x => x.status)
           }));
-          if (!localBonkAuditResponse.ok || localBonkMissing.length || localBonkHistories.length !== localBonkExpected.length || !localBonkSampled) {
-            throw new Error('Local Worker v23 BONK integration failed: real holder wallet history is incomplete');
+          console.log('BONK wallet evidence detail:', JSON.stringify(localBonkHistories.map(x => ({
+            address: x.address, role: x.role, status: x.status, historySampled: x.historySampled,
+            signatures: x.signatureCountReturned, transactionsFetched: x.transactionsFetched,
+            unavailable: x.transactionsUnavailable, tokenOutflows: x.tokenOutflowsInSample,
+            failed: x.failedTransactionsInSample, repeatedCounterparty: x.repeatedOutgoingCounterparty,
+            reason: x.reason
+          }))));
+          if (!localBonkAuditResponse.ok || localBonkMissing.length || localBonkHistories.length !== localBonkExpected.length ||
+              localBonkSampled < Math.ceil(localBonkExpected.length * 0.25)) {
+            throw new Error('Local Worker v23 BONK integration failed: transaction-history coverage below 25% or wallet audit incomplete');
           }
           console.log('LOCAL WORKER v22 BONK: PASS — second token audited with real transaction history.');
 
