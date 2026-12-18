@@ -115,6 +115,23 @@ async function rpcBatch(calls,heliusEndpoint=null){
  if(pending.length&&out.every(x=>x==null))throw Error(last);
  return out;
 }
+async function rpcBatchFast(calls,heliusEndpoint=null){
+ if(!calls.length)return [];
+ const endpoints=[...(heliusEndpoint?[heliusEndpoint]:[]),"https://moltnode.ag/solana"];
+ let last=null;
+ for(const endpoint of [...new Set(endpoints)]){
+  try{
+   await paceRpcRequest();
+   const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(calls),signal:AbortSignal.timeout(9000)});
+   if(!response.ok)throw Error("HTTP "+response.status);
+   const data=await response.json();
+   if(!Array.isArray(data))throw Error("Réponse batch invalide");
+   const byId=new Map(data.map(item=>[String(item.id),item]));
+   return calls.map(call=>{const item=byId.get(String(call.id));return item&&!item.error?item.result??null:null});
+  }catch(e){last=e}
+ }
+ throw last||Error("RPC batch rapide indisponible");
+}
 async function inspectWallets(targets,mint,heliusEndpoint=null){
  const tokenPrograms=["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
  const addresses=[...new Set(targets.map(x=>x.address).filter(x=>typeof x==="string"&&x))];
@@ -188,13 +205,13 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
   }
  }
  const transactionMap=new Map();let transactionError=null;
- for(let i=0;i<transactionRequests.length;i+=50){
-  const chunk=transactionRequests.slice(i,i+50);
+ for(let i=0;i<transactionRequests.length;i+=20){
+  const chunk=transactionRequests.slice(i,i+20);
   try{
-   const results=await rpcBatch(chunk,heliusEndpoint);
+   const results=await rpcBatchFast(chunk,heliusEndpoint);
    for(let j=0;j<chunk.length;j++){
     const tx=results[j]||null;
-    if(!tx)transactionError=transactionError||"Une ou plusieurs transactions sont indisponibles via le RPC";
+    if(!tx)transactionError=transactionError||"Une ou plusieurs transactions sont indisponibles via les RPC rapides";
     transactionMap.set(chunk[j].id,tx);
    }
   }catch(e){
@@ -212,7 +229,7 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
   for(let i=0;i<missingCalls.length;i+=10){
    const chunk=missingCalls.slice(i,i+10);
    try{
-    const retried=await rpcBatch(chunk,heliusEndpoint);
+    const retried=await rpcBatchFast(chunk,heliusEndpoint);
     for(let j=0;j<chunk.length;j++){
      if(retried[j]){
       transactionMap.set(chunk[j].id,retried[j]);
@@ -228,9 +245,7 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
  const stillMissing=transactionRequests.filter(call=>!transactionMap.get(call.id));
  // Bounded individual fallback: sample missing signatures evenly across all wallets.
  // Avoid hundreds of sequential provider retries turning one token audit into a timeout.
- const fallbackLimit=Math.min(100,stillMissing.length);
- const fallbackStride=fallbackLimit?Math.max(1,Math.ceil(stillMissing.length/fallbackLimit)):1;
- const fallbackCalls=stillMissing.filter((_,index)=>index%fallbackStride===0).slice(0,fallbackLimit);
+ const fallbackCalls=stillMissing;
  const individualResults=await mapLimit(fallbackCalls,10,async call=>{
   try{return {id:call.id,tx:await rpcFastFallback("getTransaction",call.params,heliusEndpoint),error:null}}
   catch(e){return {id:call.id,tx:null,error:String(e.message||e)}}
@@ -239,7 +254,7 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
   if(result.tx)transactionMap.set(result.id,result.tx);
   else if(result.error)transactionError=transactionError||result.error;
  }
- if(stillMissing.length>fallbackCalls.length)transactionError=transactionError||"Récupération individuelle limitée à "+fallbackCalls.length+" transaction(s) sur "+stillMissing.length+" manquante(s) pour éviter un dépassement de délai.";
+ if(stillMissing.length>fallbackCalls.length)transactionError=transactionError||"Certaines transactions restent indisponibles après les tentatives individuelles.";
  const results=prepared.map(x=>{
   const address=x.walletAddress||x.address;
   const {initialAccount,account,systemProgram,...safeX}=x;
