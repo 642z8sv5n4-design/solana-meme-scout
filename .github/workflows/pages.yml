@@ -30,10 +30,13 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
+          name: solana-meme-scout-pages
           path: .
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: solana-meme-scout-pages
       - name: Smoke test live site and DexScreener
         run: |
           node --input-type=module <<'NODE'
