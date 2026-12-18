@@ -34,6 +34,24 @@ const signatures = new Map([
 ]);
 assert.deepEqual(mergeWalletSignatures(prepared[0], signatures).map(x => x.signature), ["sig-token", "sig-owner"]);
 console.log("PASS historique fusionné : signatures du propriétaire et du compte SPL dédupliquées");
+const multiAtaWallet = {
+  address: "ownerC", walletAddress: "ownerC",
+  holderAccount: "ataC1", holderAccounts: ["ataC1", "ataC2", "ataC3"],
+  tokenAccountAddress: "ataC2", technical: false
+};
+assert.deepEqual(walletHistoryAddresses([multiAtaWallet]), ["ownerC", "ataC1", "ataC2", "ataC3"]);
+const multiAtaSignatures = new Map([
+  ["ownerC", [{ signature: "owner-tx", blockTime: 1 }]],
+  ["ataC1", [{ signature: "ata-one", blockTime: 3 }]],
+  ["ataC2", [{ signature: "ata-two", blockTime: 4 }]],
+  ["ataC3", [{ signature: "ata-three", blockTime: 2 }]]
+]);
+assert.deepEqual(
+  mergeWalletSignatures(multiAtaWallet, multiAtaSignatures).map(x => x.signature),
+  ["ata-two", "ata-one", "ata-three", "owner-tx"]
+);
+console.log("PASS holder multi-ATA : toutes les adresses SPL du même propriétaire sont suivies et fusionnées");
+
 
 const suspectStatuses = new Map([["suspect", "SUSPECT"]]);
 assert.deepEqual(repeatedSuspectOutgoingLinks([
