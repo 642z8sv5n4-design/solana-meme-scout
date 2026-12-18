@@ -103,10 +103,11 @@ function renderWalletDashboard(ctx,data){
  const conclusive=Number(alert.conclusive||0);
  const rate=alert.alertRatePct==null?"Non calculable":fmt(alert.alertRatePct,0)+" %";
  const cov=Number(coverage.percent||0);
- const confidence=coverage.rankingComplete===false?"NON CERTIFIABLE":(cov>=50&&Number(alert.indeterminate||0)<=Math.max(1,total*.5)?"MOYENNE":cov>=25?"FAIBLE":"TRÈS FAIBLE");
+ const scoreCertifiable=coverage.rankingComplete!==false&&(coverage.targetPercent!==50||coverage.meetsTarget===true);
+ const confidence=!scoreCertifiable?"NON CERTIFIABLE":(cov>=50&&Number(alert.indeterminate||0)<=Math.max(1,total*.5)?"MOYENNE":cov>=25?"FAIBLE":"TRÈS FAIBLE");
  $("walletOverview").innerHTML=
   metric("Détenteurs individuels",fmt(total,0))+
-  metric("Score global de fiabilité",coverage.rankingComplete===false?"Non certifiable (classement partiel)":(globalReliability==null?"Non calculable":fmt(globalReliability,0)+"/100"))+
+  metric("Score global de fiabilité",!scoreCertifiable?"Non certifiable (couverture ou classement insuffisant)":(globalReliability==null?"Non calculable":fmt(globalReliability,0)+"/100"))+
   metric("Wallets suspects",fmt(alert.suspect||0,0))+
   metric("Wallets fiables",fmt(alert.reliable||0,0))+
   metric("Indéterminés",fmt(alert.indeterminate||0,0))+
