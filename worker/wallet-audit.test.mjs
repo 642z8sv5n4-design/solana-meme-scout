@@ -5,6 +5,7 @@ const cases = [
   ["historique insuffisant", { usableTransactions: 4 }, "INDÉTERMINÉ"],
   ["ventes répétées", { usableTransactions: 5, tokenOutflows: 2 }, "SUSPECT"],
   ["échecs répétés", { usableTransactions: 5, failedTransactions: 2 }, "SUSPECT"],
+  ["un seul échec ne suffit pas à accuser", { usableTransactions: 4, failedTransactions: 1 }, "INDÉTERMINÉ"],
   ["sorties SOL anormales", { usableTransactions: 5, solIn: 0.2, solOut: 8 }, "SUSPECT"],
   ["transferts sortants répétés", { usableTransactions: 5, repeatedOutgoingCounterparty: true }, "SUSPECT"],
   ["lien avec wallet suspect", { usableTransactions: 5, linkedToSuspectWallet: true }, "SUSPECT"],
