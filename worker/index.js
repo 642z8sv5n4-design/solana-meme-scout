@@ -356,8 +356,9 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
 async function within(promise,ms,label){let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label)),ms)})])}finally{clearTimeout(timer)}}
 async function mapLimit(items,limit,fn){const out=new Array(items.length);let next=0;await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{while(true){const i=next++;if(i>=items.length)return;out[i]=await fn(items[i],i)}}));return out}
 function isTechnicalHolder(h){
+ const address=String(h?.owner||h?.address||"");
  const label=String(h?.label||h?.name||h?.type||h?.accountType||h?.tag||"");
- return !!(h?.technical||h?.isLp||h?.isLP||h?.isPool||h?.isBurn||h?.isBurned||h?.isProgram||h?.isLocked||h?.isVault||h?.isLiquidityPool)||/pool|liquidity|burn|dead|locker|vault|program|incinerat|amm|market maker/i.test(label);
+ return address==="11111111111111111111111111111111"||!!(h?.technical||h?.isLp||h?.isLP||h?.isPool||h?.isBurn||h?.isBurned||h?.isProgram||h?.isLocked||h?.isVault||h?.isLiquidityPool)||/pool|liquidity|burn|dead|locker|vault|program|incinerat|amm|market maker/i.test(label);
 }
 
 function buildClassiqueReport(b,onchain,walletHistory,sources){
@@ -394,7 +395,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-44",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-45",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   const probeList=[...RPC_ENDPOINTS.map(endpoint=>({endpoint,label:endpoint})),...(heliusEndpoint?[{endpoint:heliusEndpoint,label:"Helius (clé configurée)"}]:[])];
@@ -420,7 +421,7 @@ export default{async fetch(req,env){
    return {endpoint:provider.label,ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error};
   }));
   const ok=probes.some(x=>x.slotOk&&x.batchSupported);
-  return reply({ok,version:"meme-scout-20261218-44",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
+  return reply({ok,version:"meme-scout-20261218-45",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
  }
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
