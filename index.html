@@ -86,10 +86,14 @@ function renderWalletDashboard(ctx,data){
   const cls=status==="SUSPECT"?"bad":status==="FIABLE"?"good":"warn";
   const count=Number(w?.historySampled||0);
   const resolution=h.classificationKnown?"PROPRIÉTAIRE CONFIRMÉ":(h.nature||"PROPRIÉTAIRE NON CONFIRMÉ COMME WALLET INDIVIDUEL");
-  return '<div class="check"><b class="'+cls+'">#'+(i+1)+' · <code>'+safe(addr||"Adresse non résolue")+'</code> · '+status+' · '+fmt(h.pct||0,3)+' %</b><p>Résolution : '+safe(resolution)+'</p><p>'+count+' transaction(s) réussie(s) exploitables · '+safe(w?.reason||"Historique insuffisant ou wallet non résolu.")+'</p><p>'+link("https://solscan.io/account/"+encodeURIComponent(addr),"Ouvrir sur Solscan")+'</p></div>';
+  const reliability=w?.reliabilityScore??50,confidencePct=w?.confidencePct??0;
+  return '<div class="check"><b class="'+cls+'">#'+(i+1)+' · <code>'+safe(addr||"Adresse non résolue")+'</code> · '+status+' · '+fmt(h.pct||0,3)+' %</b><p>Résolution : '+safe(resolution)+'</p><p>Fiabilité comportementale : '+fmt(reliability,0)+'/100 · confiance des données : '+fmt(confidencePct,0)+' %</p><p>'+count+' transaction(s) réussie(s) exploitables · '+safe(w?.reason||"Historique insuffisant ou wallet non résolu.")+'</p><p>'+link("https://solscan.io/account/"+encodeURIComponent(addr),"Ouvrir sur Solscan")+'</p></div>';
  }).join("");
  const alert=data.walletAlerts||{};
  const coverage=data.walletCoverage||{};
+ const assessed=history.filter(w=>w.role==="DÉTENTEUR"&&w.status!=="INDÉTERMINÉ"&&Number(w.confidencePct)>0&&Number.isFinite(Number(w.reliabilityScore)));
+ const scoreWeight=assessed.reduce((sum,w)=>sum+Number(w.confidencePct||0),0);
+ const globalReliability=scoreWeight?Math.round(assessed.reduce((sum,w)=>sum+Number(w.reliabilityScore)*Number(w.confidencePct||0),0)/scoreWeight):null;
  const total=Number(alert.holders??individual.length);
  const conclusive=Number(alert.conclusive||0);
  const rate=alert.alertRatePct==null?"Non calculable":fmt(alert.alertRatePct,0)+" %";
@@ -97,6 +101,7 @@ function renderWalletDashboard(ctx,data){
  const confidence=cov>=50&&Number(alert.indeterminate||0)<=Math.max(1,total*.5)?"MOYENNE":cov>=25?"FAIBLE":"TRÈS FAIBLE";
  $("walletOverview").innerHTML=
   metric("Détenteurs individuels",fmt(total,0))+
+  metric("Score global de fiabilité",globalReliability==null?"Non calculable":fmt(globalReliability,0)+"/100")+
   metric("Wallets suspects",fmt(alert.suspect||0,0))+
   metric("Wallets fiables",fmt(alert.reliable||0,0))+
   metric("Indéterminés",fmt(alert.indeterminate||0,0))+
@@ -108,6 +113,7 @@ function renderWalletDashboard(ctx,data){
  const detailRows=history.filter(w=>w.role==="DÉTENTEUR"||w.role==="NON_RÉSOLU").map(w=>{
   const cls=w.status==="SUSPECT"?"bad":w.status==="FIABLE"?"good":"warn";
   return '<div class="check"><b class="'+cls+'">'+safe(w.role||"WALLET")+' · '+safe(w.status||"INDÉTERMINÉ")+' · '+safe(w.address||"Adresse inconnue")+'</b>'+
+   '<p>Fiabilité comportementale : '+fmt(w.reliabilityScore??50,0)+'/100 · confiance des données : '+fmt(w.confidencePct||0,0)+' % · '+safe(w.scoreMeaning||"Score heuristique, pas une garantie.")+'</p>'+
    '<p>Historique : '+fmt(w.historySampled||0,0)+' transaction(s) exploitables / '+fmt(w.transactionsRequested||w.signatureCountReturned||0,0)+' demandées · complétude : '+fmt(w.historyCompletenessPct||0,0)+' % · non récupérées : '+fmt(w.transactionsUnavailable||0,0)+'</p>'+
    '<p>Achats/entrées token : '+fmt(w.tokenInflowsInSample||0,0)+' · ventes/sorties token : '+fmt(w.tokenOutflowsInSample||0,0)+' · transactions échouées : '+fmt(w.failedTransactionsInSample||0,0)+'</p>'+
    '<p>Entrées SOL : '+fmt(w.solInInSample||0,4)+' SOL · sorties SOL : '+fmt(w.solOutInSample||0,4)+' SOL · destinataire sortant récurrent : '+(w.repeatedOutgoingCounterparty?"OUI":"NON")+'</p>'+
