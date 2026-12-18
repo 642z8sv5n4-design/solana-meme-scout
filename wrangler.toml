@@ -1,4 +1,4 @@
-name = "solana-meme-scout-ai"
+name = "solana-meme-scout"
 main = "worker/index.js"
 compatibility_date = "2026-12-18"
 
