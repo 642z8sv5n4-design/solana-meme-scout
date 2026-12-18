@@ -131,29 +131,31 @@ async function rpcBatch(calls,heliusEndpoint=null){
 async function rpcBatchFast(calls,heliusEndpoint=null){
  if(!calls.length)return [];
  let last=null;
- // Tous les fournisseurs sont essayés : le secours rapide ne doit pas se limiter
- // à Helius et Moltnode, qui peuvent tous deux répondre HTTP 429.
+ const out=new Array(calls.length).fill(null);
+ let pending=calls.map((call,index)=>({call,index}));
+ // Ne pas arrêter au premier fournisseur qui renvoie quelques transactions :
+ // les réponses nulles/absentes doivent être retentées chez les autres RPC.
  for(const endpoint of rpcOrder(heliusEndpoint)){
+  if(!pending.length)break;
   try{
-   await paceRpcRequest();
-   const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(calls),signal:AbortSignal.timeout(10000)});
-   if(response.status===429){last=Error(endpoint+" : HTTP 429");await new Promise(resolve=>setTimeout(resolve,400));continue;}
-   if(!response.ok)throw Error(endpoint+" : HTTP "+response.status);
-   const data=await response.json();
+   const data=await rpcRequest(endpoint,pending.map(x=>x.call));
    if(!Array.isArray(data))throw Error(endpoint+" : réponse batch invalide");
    const byId=new Map(data.map(item=>[String(item.id),item]));
-   const results=calls.map(call=>{const item=byId.get(String(call.id));return item&&!item.error?item.result??null:null});
-   // HTTP 200 + batch JSON valide ne garantit pas que le fournisseur ait
-   // réellement traité les appels. Si tout est null, essayer le RPC suivant.
-   if(results.some(value=>value!==null&&value!==undefined)){
-    rpcPreferredEndpoint=endpoint;
-    return results;
+   const retry=[];
+   for(const item of pending){
+    const response=byId.get(String(item.call.id));
+    if(!response||response.error||response.result==null){retry.push(item);continue;}
+    out[item.index]=response.result;
    }
-   last=Error(endpoint+" : lot JSON-RPC sans aucun résultat exploitable");
-   continue;
-  }catch(e){last=e}
+   if(retry.length<pending.length)rpcPreferredEndpoint=endpoint;
+   pending=retry;
+  }catch(e){
+   last=Error(endpoint+" : "+String(e.message||e));
+   if(endpoint===rpcPreferredEndpoint)rpcPreferredEndpoint=null;
+  }
  }
- throw last||Error("RPC batch rapide indisponible");
+ if(out.every(value=>value===null||value===undefined))throw last||Error("RPC batch rapide indisponible");
+ return out;
 }
 async function inspectWallets(targets,mint,heliusEndpoint=null){
  const tokenPrograms=["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
