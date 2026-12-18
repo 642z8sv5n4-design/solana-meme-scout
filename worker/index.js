@@ -518,7 +518,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-63",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-64",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   const probeList=[...RPC_ENDPOINTS.map(endpoint=>({endpoint,label:endpoint})),...(heliusEndpoint?[{endpoint:heliusEndpoint,label:"Helius (clé configurée)"}]:[])];
@@ -544,7 +544,7 @@ export default{async fetch(req,env){
    return {endpoint:provider.label==="Helius (clé configurée)"?provider.label:safeRpcEndpoint(provider.label),ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error:redactRpcSecrets(error)};
   }));
   const ok=probes.some(x=>x.slotOk&&x.batchSupported);
-  return reply({ok,version:"meme-scout-20261218-63",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
+  return reply({ok,version:"meme-scout-20261218-64",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
  }
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
@@ -611,9 +611,9 @@ export default{async fetch(req,env){
     }
     if(owners.size){
      const top=[...owners.values()].sort((a,b)=>a.amount===b.amount?0:(a.amount>b.amount?-1:1)).slice(0,100).map(entry=>{
-      const pct=Number((entry.amount*100000000n)/BigInt(total))/1000000;
+      const pct=Number((entry.amount*1000000000000n)/BigInt(total))/10000000000;
       return {address:entry.owner,owner:entry.owner,holderAccount:entry.holderAccount,holderAccounts:entry.holderAccounts,pct,amount:String(entry.amount),decimals:Number(supply?.value?.decimals??0),label:"",technical:false};
-     }).filter(x=>x.pct>0);
+     });
      const rankingComplete=scanComplete&&unresolvedTokenAccounts===0;
      return reply({ok:true,mint,source:"Helius getTokenAccounts paginé",rankingComplete,totalTokenAccounts:scanComplete?scanned:null,providerReportedTotal:reportedTotal,scannedTokenAccounts:scanned,uniqueOwners:owners.size,unresolvedTokenAccounts,heliusRequests,pagesScanned:pages,topHolders:top,coverageNote:rankingComplete?"Tous les comptes token du mint ont été parcourus et agrégés par propriétaire.":("Classement partiel : "+scanned+" compte(s) parcouru(s), "+pages+" page(s), "+heliusRequests+" requête(s) Helius. "+(scanError||"La pagination complète n’a pas été confirmée."))},200,o);
     }
@@ -637,7 +637,7 @@ export default{async fetch(req,env){
     });
     const top=[...fallbackOwners.values()].sort((a,b)=>a.amount===b.amount?0:(a.amount>b.amount?-1:1)).slice(0,100).map(entry=>({
      address:entry.owner,owner:entry.owner,holderAccount:entry.holderAccount,holderAccounts:entry.holderAccounts,
-     pct:Number((entry.amount*100000000n)/BigInt(total))/1000000,amount:String(entry.amount),decimals:Number(supply?.value?.decimals??0),label:"",technical:false
+     pct:Number((entry.amount*1000000000000n)/BigInt(total))/10000000000,amount:String(entry.amount),decimals:Number(supply?.value?.decimals??0),label:"",technical:false
     }));
     return reply({ok:true,mint,source:"Solana RPC getTokenLargestAccounts (approximation par token accounts)",rankingComplete:false,scannedTokenAccounts:accounts.length,uniqueOwners:fallbackOwners.size,topHolders:top,coverageNote:"Le fournisseur indexé n'a pas permis de parcourir tous les comptes du mint. Ce classement agrège les principaux token accounts reçus, mais ne garantit pas le Top des propriétaires individuels.",providerError:scanError},200,o);
    }catch(e){return reply({ok:false,error:"Impossible de récupérer les détenteurs : "+redactRpcSecrets(e.message||e)},502,o)}
