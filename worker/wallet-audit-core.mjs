@@ -11,7 +11,6 @@ export function assessWalletBehavior(input = {}) {
   const signals = [];
   if (tokenOut >= 2) signals.push("ventes/sorties répétées du token (" + tokenOut + ")");
   if (abnormalSolOut) signals.push("sorties SOL anormalement élevées (" + solOut.toFixed(3) + " SOL)");
-  if (repeatedTransfers) signals.push("transferts sortants répétés vers la même adresse");
   if (linkedToSuspect) signals.push("lien de transfert direct avec un wallet déjà classé SUSPECT");
   const attempted = usable + failed + unavailable;
   const retrievalCompleteness = attempted ? usable / attempted : 0;
@@ -24,7 +23,7 @@ export function assessWalletBehavior(input = {}) {
     scoreMeaning: "Score heuristique de comportement observé, pas une probabilité de fraude.",
     reason: "Signal(s) transactionnel(s) à risque observé(s) : " + signals.join(" ; ") + "."
   };
-  if (usable >= 5 && failed === 0 && unavailable === 0 && tokenOut <= 1) return {
+  if (usable >= 5 && failed === 0 && unavailable === 0 && tokenOut <= 1 && !repeatedTransfers) return {
     status: "FIABLE",
     reliabilityScore: Math.min(95, 70 + Math.max(0, usable - 5) * 2),
     confidencePct,
@@ -36,6 +35,7 @@ export function assessWalletBehavior(input = {}) {
   if (failed) missing.push(failed + " transaction(s) échouée(s)");
   if (unavailable) missing.push(unavailable + " transaction(s) non récupérée(s) : historique incomplet");
   if (tokenOut === 1) missing.push("une sortie du token observée, contexte insuffisant");
+  if (repeatedTransfers) missing.push("transferts sortants répétés vers la même adresse, contrepartie non qualifiée : signal à vérifier mais insuffisant seul pour conclure SUSPECT");
   return {
     status: "INDÉTERMINÉ",
     reliabilityScore: 50,
