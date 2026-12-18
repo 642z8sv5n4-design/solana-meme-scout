@@ -22,6 +22,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Check JavaScript syntax
+        id: syntax_check
         run: |
           node -e "const fs=require('fs');const h=fs.readFileSync('index.html','utf8');const a=h.indexOf('<script>');const b=h.lastIndexOf('</script>');if(a<0||b<a)throw Error('Inline script not found');const js=h.slice(a+8,b);fs.writeFileSync('/tmp/site.js',js);console.log('Extracted JavaScript:',js.length,'characters');"
           node --check /tmp/site.js
@@ -40,6 +41,7 @@ jobs:
         with:
           artifact_name: github-pages
       - name: Deploy Cloudflare Worker
+        if: ${{ always() && steps.syntax_check.conclusion == 'success' }}
         run: |
           if [ -n "${CLOUDFLARE_API_TOKEN:-}" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
             npx --yes wrangler@4 deploy --config wrangler.toml
