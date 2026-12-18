@@ -151,7 +151,7 @@ export function walletIndicatorCoverage(wallets = [], marketCapUsd = null, ranki
   const completeRanking = rankingComplete !== false;
   // High-cap coverage is measured against the required Top 20. Below $2M,
   // report the actual number of confirmed individual holders.
-  const targetHolders = highCap ? 20 : holders.length;
+  const targetHolders = walletHolderLimit(marketCapUsd);
   // For >= $2M tokens, at least 10 of the intended 20 holders must have
   // three usable transactions. Partial resolution must not inflate coverage.
   const pct = targetHolders ? Math.round(evidenced.length / targetHolders * 100) : 0;
