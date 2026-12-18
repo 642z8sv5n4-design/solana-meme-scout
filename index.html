@@ -47,6 +47,8 @@ async function runSocialAudit(ctx){
   if(!response.ok)throw Error(data.error||"Erreur serveur "+response.status);
   if(data.ok&&data.analysis){
    let html='<div class="check"><b class="good">Analyse réalisée par IA ('+safe(data.model||"modèle Cloudflare")+')</b><p>'+safe(data.analysis).replace(/\n/g,"<br>")+'</p></div>';
+   const walletRows=(data.walletHistory||[]).map(w=>'<div class="check"><b class="'+(w.status==="SUSPECT"?"bad":w.status==="FIABLE"?"good":"warn")+'">'+safe(w.role||"WALLET")+' · '+safe(w.status||"INDÉTERMINÉ")+'</b><p><code>'+safe(w.address||"adresse inconnue")+'</code></p><p>Transactions examinées : '+fmt(w.historySampled||0,0)+' / '+fmt(w.signatureCountReturned||0,0)+' · Entrées token : '+fmt(w.tokenInflowsInSample||0,0)+' · Sorties token : '+fmt(w.tokenOutflowsInSample||0,0)+' · Échecs : '+fmt(w.failedTransactionsInSample||0,0)+'</p><p>'+safe(w.reason||"Historique insuffisant")+'</p></div>').join("");
+   if(walletRows)html+='<h3 class="subhead">Contrôle direct des wallets sur Solana</h3>'+walletRows;
    html+='<p class="hint">Sources consultées : '+(data.sources||[]).map(x=>safe(x.type)+": "+(x.ok?"contenu récupéré":"indisponible")).join(" · ")+'</p>';
    box.innerHTML=html;
   }else{
