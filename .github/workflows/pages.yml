@@ -356,20 +356,25 @@ jobs:
           }
 
           const workerCandidates = [
-            'https://solana-meme-scout-642.jrjnzd55c4.workers.dev',
-            'https://solana-meme-scout-642.jrjnzd55n4.workers.dev'
+            'https://solana-meme-scout-642.jrjnzd55c4.workers.dev'
           ];
           let workerBase = null;
           let workerVersion = null;
+          // Cloudflare edge propagation can lag behind a successful Wrangler deploy.
+          // Poll the deployed Worker instead of failing on the first stale /health response.
           for (const candidate of workerCandidates) {
-            try {
-              const health = await fetch(candidate + '/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io' }, signal: AbortSignal.timeout(5000) });
-              const healthData = await health.json();
-              console.log('Worker health candidate:', candidate, health.status, JSON.stringify(healthData));
-              if (health.ok && ['meme-scout-20261218-57'].includes(healthData.version)) { workerBase = candidate; workerVersion = healthData.version; break; }
-            } catch (e) { console.log('Worker candidate unavailable:', candidate, String(e)); }
+            for (let attempt = 0; attempt < 10; attempt++) {
+              try {
+                const health = await fetch(candidate + '/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(5000) });
+                const healthData = await health.json();
+                console.log('Worker health candidate:', candidate, 'attempt', attempt + 1, health.status, JSON.stringify(healthData));
+                if (health.ok && healthData.version === 'meme-scout-20261218-58') { workerBase = candidate; workerVersion = healthData.version; break; }
+              } catch (e) { console.log('Worker candidate unavailable:', candidate, String(e)); }
+              if (attempt < 9) await new Promise(resolve => setTimeout(resolve, 3000));
+            }
+            if (workerBase) break;
           }
-          if (!workerBase) throw new Error('Neither known Worker URL serves the tested source version');
+          if (!workerBase) throw new Error('Cloudflare Worker did not expose the newly deployed source version after 10 health checks');
           const rpcHealthResponse = await fetch(workerBase + '/rpc-health', { headers: { Origin: 'https://642z8sv5n4-design.github.io' }, signal: AbortSignal.timeout(15000) });
           const rpcHealth = await rpcHealthResponse.json();
           console.log('Worker RPC provider health:', JSON.stringify(rpcHealth.probes || []));
@@ -383,7 +388,7 @@ jobs:
           if (worker.status !== 200 || allowed !== 'https://642z8sv5n4-design.github.io') throw new Error('Cloudflare Worker CORS/preflight failed: HTTP ' + worker.status + ', origin=' + allowed);
           console.log('Cloudflare Worker: CORS preflight passed');
           console.log('Running live regression checks against Worker v43 only.');
-          if (workerVersion === 'meme-scout-20261218-57') {
+          if (workerVersion === 'meme-scout-20261218-58') {
           const knownPool = 'ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ';
           const poolCheckResponse = await fetch(workerBase + '/classify-holders', {
             method: 'POST',
