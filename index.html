@@ -88,7 +88,14 @@ async function analyse(){
   ]);
   let pairs=[];if(dx.status==="fulfilled"){const raw=Array.isArray(dx.value)?dx.value:(dx.value.pairs||[]);pairs=raw.filter(p=>(p.chainId||"").toLowerCase()==="solana");}
   const rug=rc.status==="fulfilled"?rc.value:null;
-  if(!pairs.length&&!rug){const de=dx.status==="rejected"?(dx.reason?.message||"échec DexScreener"):"aucune paire trouvée";const re=rc.status==="rejected"?(rc.reason?.message||"échec RugCheck"):"rapport vide";throw Error("Aucune donnée reçue. Marché : "+de+". Sécurité : "+re+". Vérifie que tu as collé l'adresse Mint (pas le ticker), puis réessaie dans quelques minutes.");}
+  let rpcHolderFallback=null;
+  if(!pairs.length&&!rug){
+   try{
+    const hr=await fetch("https://solana-meme-scout-642.jrjnzd55c4.workers.dev/top-holders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mint:address}),signal:AbortSignal.timeout(30000)});
+    if(hr.ok){const hj=await hr.json();if(Array.isArray(hj.topHolders)&&hj.topHolders.length)rpcHolderFallback=hj.topHolders;}
+   }catch(e){}
+   if(!rpcHolderFallback?.length){const de=dx.status==="rejected"?(dx.reason?.message||"échec DexScreener"):"aucune paire trouvée";const re=rc.status==="rejected"?(rc.reason?.message||"échec RugCheck"):"rapport vide";throw Error("Aucune donnée reçue. Marché : "+de+". Sécurité : "+re+". RPC détenteurs indisponible. Vérifie le Mint Solana ou réessaie.");}
+  }
   pairs.sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0));const p=pairs[0]||{},t=p.baseToken||rug?.tokenMeta||{};
   const liq=p.liquidity?.usd??null,vol=p.volume?.h24??null,tx=p.txns?.h24,mc=p.marketCap??p.fdv??null,change=p.priceChange?.h24??null;
   let marketRisk=0,securityRisk=0,flags=[],checks=0,available=0;
@@ -102,9 +109,12 @@ async function analyse(){
   // Si RugCheck ne fournit pas les 20 détenteurs, compléter depuis le RPC Solana pour le mint saisi.
   if(holders.length<20){
    try{
-    const hr=await fetch("https://solana-meme-scout-642.jrjnzd55c4.workers.dev/top-holders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mint:address}),signal:AbortSignal.timeout(30000)});
-    if(hr.ok){
-     const hj=await hr.json(),rpcHolders=Array.isArray(hj.topHolders)?hj.topHolders:[];
+    let rpcHolders=rpcHolderFallback;
+    if(!rpcHolders?.length){
+     const hr=await fetch("https://solana-meme-scout-642.jrjnzd55c4.workers.dev/top-holders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mint:address}),signal:AbortSignal.timeout(30000)});
+     if(hr.ok){const hj=await hr.json();rpcHolders=Array.isArray(hj.topHolders)?hj.topHolders:[];}
+    }
+    if(rpcHolders?.length){
      const merged=new Map(rpcHolders.map(h=>[h.address,h]));
      for(const h of holders){
       const key=String(h.address||h.owner||"");
@@ -114,7 +124,7 @@ async function analyse(){
      }
      holders=[...merged.values()].sort((a,b)=>Number(b.pct||b.percentage||0)-Number(a.pct||a.percentage||0)).slice(0,20);
     }
-   }catch(e){/* Le rapport RugCheck reste utilisable ; la couverture RPC manquante sera signalée. */}
+   }catch(e){/* La couverture RPC manquante reste visible ; aucune nature n'est inventée. */}
   }
   let holderInfo=holders.map(h=>{
    const pct=Number(h.pct??h.percentage??0);
