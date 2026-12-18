@@ -15,11 +15,11 @@
 <div class="panel"><div class="eyebrow">2 · Sécurité et contrat (RugCheck)</div><div id="security" class="note">Données de sécurité en attente.</div><h3 class="subhead">Alertes détectées</h3><div id="risklist"></div></div>
 <div class="panel" id="walletDashboard">
 <div class="eyebrow">3 · Intelligence holders & tracking des wallets</div>
-<p class="hint">Analyse on-chain des 20 principaux détenteurs individuels. Les comptes techniques sont séparés. Les verdicts reposent sur les transactions réellement récupérées.</p>
+<p class="hint">Analyse on-chain du Top 10 ou Top 20 selon la capitalisation, après regroupement des comptes par propriétaire. Les comptes techniques sont séparés. Les verdicts reposent sur les transactions réellement récupérées.</p>
 <div id="walletOverview" class="grid"><div class="metric"><small>État du tracking</small><b>En attente</b></div></div>
 <div id="walletCoveragePanel"></div>
 <div id="walletAlertPanel"></div>
-<h3 class="subhead">Détenteurs suivis · Top 20</h3><div id="walletList" class="note">L’audit wallet démarre automatiquement après l’analyse du token.</div>
+<h3 class="subhead" id="walletListTitle">Détenteurs suivis</h3><div id="walletList" class="note">L’audit wallet démarre automatiquement après l’analyse du token.</div>
 <h3 class="subhead">Fiches détaillées et preuves</h3><div id="walletDetails" class="note">En attente des historiques RPC.</div>
 </div>
 <div class="panel"><div class="eyebrow">4 · Créateur / développeur et wallets</div><div id="creator" class="note"></div></div>
@@ -74,6 +74,7 @@ function renderWalletDashboard(ctx,data){
   else byOwner.set(addr,{...h,address:addr,owner:addr,pct:Number(h.pct)||0,holderAccounts:ata?[ata]:[]});
  }
  const holders=[...byOwner.values()].sort((a,b)=>b.pct-a.pct).slice(0,holderLimit);
+ $("walletListTitle").textContent="Détenteurs suivis · Top "+holderLimit;
  const history=Array.isArray(data.walletHistory)?data.walletHistory:[];
  const byAddress=new Map();
  for(const w of history)for(const k of [w.address,w.holderAccount,w.sourceAddress,w.tokenAccount,...(w.holderAccounts||[])].filter(Boolean))byAddress.set(k,w);
