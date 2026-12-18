@@ -23,6 +23,7 @@ jobs:
         run: |
           node -e "const fs=require('fs');const h=fs.readFileSync('index.html','utf8');const a=h.indexOf('<script>');const b=h.lastIndexOf('</script>');if(a<0||b<a)throw Error('Inline script not found');const js=h.slice(a+8,b);fs.writeFileSync('/tmp/site.js',js);console.log('Extracted JavaScript:',js.length,'characters');"
           node --check /tmp/site.js
+          node --input-type=module --check < worker/index.js
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
@@ -78,6 +79,16 @@ jobs:
           const allowed = worker.headers.get('access-control-allow-origin');
           if (worker.status !== 200 || allowed !== 'https://642z8sv5n4-design.github.io') throw new Error('Cloudflare Worker CORS/preflight failed: HTTP ' + worker.status + ', origin=' + allowed);
           console.log('Cloudflare Worker: CORS preflight passed');
+          const knownPool = 'ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ';
+          const poolCheckResponse = await fetch(workerBase + '/classify-holders', {
+            method: 'POST',
+            headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(8000),
+            body: JSON.stringify({ holders: [{ address: knownPool, owner: knownPool, pct: 26.2, label: 'PumpSwap liquidity pool' }] })
+          });
+          const poolCheck = await poolCheckResponse.json();
+          console.log('Known DEPCAT PumpSwap pool classification:', JSON.stringify(poolCheck));
+          if (!poolCheckResponse.ok || poolCheck.classifications?.[0]?.technical !== true) throw new Error('DEPCAT PumpSwap pool was not classified as a technical/program-owned account');
           const depcatMint = 'B4v7fATuSdtNsJximsbLXZ5wMenSvujfED71xe5ZxrPk';
           const depcatResponse = await fetch('https://api.rugcheck.xyz/v1/tokens/' + depcatMint + '/report');
           if (depcatResponse.ok) {
