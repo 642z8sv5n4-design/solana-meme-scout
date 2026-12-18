@@ -109,8 +109,21 @@ async function inspectWallets(targets,mint){
   const calls=chunk.map((address,j)=>({jsonrpc:"2.0",id:"sig-"+i+"-"+j,method:"getSignaturesForAddress",params:[address,{limit:12,commitment:"confirmed"}]}));
   try{
    const results=await rpcBatch(calls);
-   chunk.forEach((address,j)=>{if(results[j]===null)signatureError=signatureError||"Une ou plusieurs réponses de signatures ont été refusées par le RPC";signatureMap.set(address,Array.isArray(results[j])?results[j]:[])});
-  }catch(e){signatureError=signatureError||String(e.message||e);chunk.forEach(address=>signatureMap.set(address,[]))}
+   for(let j=0;j<chunk.length;j++){
+    let list=Array.isArray(results[j])?results[j]:[];
+    if(!list.length){
+     try{const single=await rpc("getSignaturesForAddress",[chunk[j],{limit:12,commitment:"confirmed"}]);if(Array.isArray(single))list=single}
+     catch(e){signatureError=signatureError||String(e.message||e)}
+    }
+    signatureMap.set(chunk[j],list);
+   }
+  }catch(e){
+   signatureError=signatureError||String(e.message||e);
+   for(const address of chunk){
+    try{const list=await rpc("getSignaturesForAddress",[address,{limit:12,commitment:"confirmed"}]);signatureMap.set(address,Array.isArray(list)?list:[])}
+    catch(err){signatureError=signatureError||String(err.message||err);signatureMap.set(address,[])}
+   }
+  }
  }
  const transactionRequests=[],transactionIds=new Map();
  for(const x of prepared.filter(x=>!x.technical)){
@@ -128,8 +141,23 @@ async function inspectWallets(targets,mint){
   const chunk=transactionRequests.slice(i,i+10);
   try{
    const results=await rpcBatch(chunk);
-   chunk.forEach((call,j)=>{if(results[j]===null)transactionError=transactionError||"Une ou plusieurs transactions sont indisponibles via le RPC";transactionMap.set(call.id,results[j]||null)});
-  }catch(e){transactionError=transactionError||String(e.message||e);chunk.forEach(call=>transactionMap.set(call.id,null))}
+   for(let j=0;j<chunk.length;j++){
+    let tx=results[j]||null;
+    if(!tx&&transactionMap.size<20){
+     try{const call=chunk[j];tx=await rpc(call.method,call.params)}
+     catch(e){transactionError=transactionError||String(e.message||e)}
+    }
+    if(!tx)transactionError=transactionError||"Une ou plusieurs transactions sont indisponibles via le RPC";
+    transactionMap.set(chunk[j].id,tx);
+   }
+  }catch(e){
+   transactionError=transactionError||String(e.message||e);
+   for(const call of chunk){
+    let tx=null;
+    if(transactionMap.size<20){try{tx=await rpc(call.method,call.params)}catch(err){transactionError=transactionError||String(err.message||err)}}
+    transactionMap.set(call.id,tx);
+   }
+  }
  }
  return prepared.map(x=>{
   const address=x.walletAddress||x.address;
