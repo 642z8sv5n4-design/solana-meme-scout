@@ -45,15 +45,20 @@ async function runSocialAudit(ctx){
   const response=await fetch("https://solana-meme-scout-642.jrjnzd55c4.workers.dev",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:ctx.address,name:ctx.name,symbol:ctx.symbol,onchain:ctx.onchain||{},urls}),signal:AbortSignal.timeout(210000)});
   const data=await response.json();
   if(!response.ok)throw Error(data.error||"Erreur serveur "+response.status);
-  const auditByAddress=new Map((data.walletHistory||[]).map(w=>[w.address,w]));
-  const holderAuditRows=(ctx.onchain?.topHolders||[]).slice(0,20).map((holder,i)=>{
-   const audited=auditByAddress.get(holder.address)||auditByAddress.get(holder.owner);
+  const auditByAddress=new Map();
+  for(const w of (data.walletHistory||[])){
+   for(const key of [w.address,w.holderAccount,w.sourceAddress,w.tokenAccount].filter(Boolean))auditByAddress.set(key,w);
+  }
+  const auditedHolderList=(ctx.onchain?.topHolders||[]).slice(0,20);
+  const holderAuditRows=auditedHolderList.map((holder,i)=>{
+   const audited=auditByAddress.get(holder.address)||auditByAddress.get(holder.owner)||auditByAddress.get(holder.holderAccount);
    const status=audited?.status||"INDÉTERMINÉ";
    const cls=status==="SUSPECT"?"bad":status==="FIABLE"?"good":"warn";
-   const nature=holder.technical?"COMPTE TECHNIQUE":(holder.nature==="WALLET INDIVIDUEL (COMPTE SYSTEME)"?"Compte système confirmé":(holder.nature||"Nature non confirmée"));
-   return '<div class="check"><b class="'+cls+'">Détenteur #'+(i+1)+' · '+status+'</b><p><code>'+safe(audited?.address||holder.address||"adresse inconnue")+'</code> · '+fmt(holder.pct||0)+' % · '+safe(nature)+'</p><p>'+safe(audited?.reason||"Historique non récupéré : statut INDÉTERMINÉ.")+'</p></div>';
+   const nature=holder.technical?"COMPTE TECHNIQUE":(holder.nature==="WALLET INDIVIDUEL (COMPTE SYSTEME)"?"Wallet individuel (programme système)":(holder.nature||"Nature non confirmée"));
+   const inspected=audited?fmt(audited.historySampled||0,0)+" transactions réussies examinées":"aucun historique associé à ce détenteur";
+   return '<div class="check"><b class="'+cls+'">Détenteur #'+(i+1)+' · '+status+' · '+fmt(holder.pct||0)+' %</b><p><code>'+safe(audited?.address||holder.address||holder.owner||"adresse inconnue")+'</code> · '+safe(nature)+'</p><p>'+safe(inspected)+'</p><p>'+safe(audited?.reason||"Aucun résultat transactionnel associé : statut INDÉTERMINÉ, jamais considéré comme fiable.")+'</p></div>';
   }).join("");
-  if(holderAuditRows)$("holders").innerHTML+='<h3 class="subhead">Verdict transactionnel des principaux détenteurs</h3>'+holderAuditRows;
+  if(holderAuditRows)$("holders").innerHTML='<h3 class="subhead">Audit transactionnel des 20 principaux détenteurs</h3><p class="hint">Le verdict FIABLE / SUSPECT / INDÉTERMINÉ est fondé sur l’historique RPC réellement récupéré. Le type de compte est affiché séparément et ne remplace jamais le verdict.</p>'+holderAuditRows;
   if(data.ok&&data.analysis){
    const reportTitle=data.mode==="classique"?"Rapport automatique de secours (sans IA)":"Analyse réalisée par IA ("+safe(data.model||"modèle Cloudflare")+")";
    let html='<div class="check"><b class="'+(data.mode==="classique"?"warn":"good")+'">'+reportTitle+'</b><p>'+safe(data.message||"Analyse terminée.")+'</p><p>'+safe(data.analysis).replace(/\n/g,"<br>")+'</p></div>';
