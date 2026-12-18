@@ -131,7 +131,7 @@ jobs:
               console.log('Solana RPC live diagnostic failed:', endpoint, String(e));
             }
           }
-          // Execute the exact Worker v23 source locally in Node against live Solana RPC.
+          // Execute the exact Worker v25 source locally in Node against live Solana RPC.
           // This validates wallet/account logic before requiring the Cloudflare dashboard deployment.
           const fs = await import('node:fs');
           const path = await import('node:path');
@@ -189,7 +189,7 @@ jobs:
           const localMissing = localExpected.filter(x => !localReturned.has(x));
           const localSampled = localHistories.filter(x => Number(x.historySampled || 0) > 0).length;
           const localQualified = qualifiedHolderCoverage(localHolders, localHistories);
-          console.log('LOCAL WORKER v22 DEPCAT INTEGRATION:', JSON.stringify({
+          console.log('LOCAL WORKER v25 DEPCAT INTEGRATION:', JSON.stringify({
             topHoldersReceived: localTop.length, classificationsReturned: localClass.classifications.length,
             technical: localClass.classifications.filter(x => x.technical).length,
             individual: localClass.classifications.filter(x => x.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)').length,
@@ -204,8 +204,8 @@ jobs:
               localSampled === 0 || localQualified.individualHolders === 0 || localQualified.identified < Math.ceil(localQualified.individualHolders * 0.4)) {
             throw new Error('Local Worker DEPCAT integration failed: fewer than 40% of individual top holders have a FIABLE/SUSPECT verdict, or wallet audit incomplete');
           }
-          if (localAudit.coverage?.walletsInspected !== localHistories.length) throw new Error('Local Worker v23 coverage counter mismatch');
-          console.log('LOCAL WORKER v22 DEPCAT: PASS — real holders classified and wallet transaction history retrieved.');
+          if (localAudit.coverage?.walletsInspected !== localHistories.length) throw new Error('Local Worker v25 coverage counter mismatch');
+          console.log('LOCAL WORKER v25 DEPCAT: PASS — real holders classified and wallet transaction history retrieved.');
           console.log('DEPCAT wallet evidence detail:', JSON.stringify(localHistories.map(x => ({
             address: x.address, role: x.role, status: x.status, historySampled: x.historySampled,
             signatures: x.signatureCountReturned, transactionsFetched: x.transactionsFetched,
@@ -254,7 +254,7 @@ jobs:
           const localBonkMissing = localBonkExpected.filter(x => !localBonkReturned.has(x));
           const localBonkSampled = localBonkHistories.filter(x => Number(x.historySampled || 0) > 0).length;
           const localBonkQualified = qualifiedHolderCoverage(localBonkHolders, localBonkHistories);
-          console.log('LOCAL WORKER v22 BONK INTEGRATION:', JSON.stringify({
+          console.log('LOCAL WORKER v25 BONK INTEGRATION:', JSON.stringify({
             topHoldersReceived: localBonkTop.length, classificationsReturned: localBonkClass.classifications.length,
             technical: localBonkClass.classifications.filter(x => x.technical).length,
             individual: localBonkClass.classifications.filter(x => x.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)').length,
@@ -276,7 +276,7 @@ jobs:
               localBonkSampled === 0 || localBonkQualified.individualHolders === 0 || localBonkQualified.identified < Math.ceil(localBonkQualified.individualHolders * 0.4)) {
             throw new Error('Local Worker BONK integration failed: fewer than 40% of individual top holders have a FIABLE/SUSPECT verdict, or wallet audit incomplete');
           }
-          console.log('LOCAL WORKER v22 BONK: PASS — second token audited with real transaction history.');
+          console.log('LOCAL WORKER v25 BONK: PASS — second token audited with real transaction history.');
 
           const workerCandidates = [
             'https://solana-meme-scout-642.jrjnzd55c4.workers.dev',
@@ -289,7 +289,7 @@ jobs:
               const health = await fetch(candidate + '/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io' }, signal: AbortSignal.timeout(5000) });
               const healthData = await health.json();
               console.log('Worker health candidate:', candidate, health.status, JSON.stringify(healthData));
-              if (health.ok && ['meme-scout-20261218-23'].includes(healthData.version)) { workerBase = candidate; workerVersion = healthData.version; break; }
+              if (health.ok && ['meme-scout-20261218-25'].includes(healthData.version)) { workerBase = candidate; workerVersion = healthData.version; break; }
             } catch (e) { console.log('Worker candidate unavailable:', candidate, String(e)); }
           }
           if (!workerBase) throw new Error('Neither known Worker URL serves the tested source version');
@@ -304,8 +304,8 @@ jobs:
           const allowed = worker.headers.get('access-control-allow-origin');
           if (worker.status !== 200 || allowed !== 'https://642z8sv5n4-design.github.io') throw new Error('Cloudflare Worker CORS/preflight failed: HTTP ' + worker.status + ', origin=' + allowed);
           console.log('Cloudflare Worker: CORS preflight passed');
-          console.log('Running live regression checks against Worker v23.');
-          if (workerVersion === 'meme-scout-20261218-23') {
+          console.log('Running live regression checks against Worker v25.');
+          if (workerVersion === 'meme-scout-20261218-25') {
           const knownPool = 'ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ';
           const poolCheckResponse = await fetch(workerBase + '/classify-holders', {
             method: 'POST',
