@@ -67,7 +67,7 @@ jobs:
               const health = await fetch(candidate + '/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io' }, signal: AbortSignal.timeout(5000) });
               const healthData = await health.json();
               console.log('Worker health candidate:', candidate, health.status, JSON.stringify(healthData));
-              if (health.ok && healthData.version === 'meme-scout-20261218-3') { workerBase = candidate; break; }
+              if (health.ok && healthData.version === 'meme-scout-20261218-4') { workerBase = candidate; break; }
             } catch (e) { console.log('Worker candidate unavailable:', candidate, String(e)); }
           }
           if (!workerBase) throw new Error('Neither known Worker URL serves the tested source version');
@@ -78,6 +78,25 @@ jobs:
           const allowed = worker.headers.get('access-control-allow-origin');
           if (worker.status !== 200 || allowed !== 'https://642z8sv5n4-design.github.io') throw new Error('Cloudflare Worker CORS/preflight failed: HTTP ' + worker.status + ', origin=' + allowed);
           console.log('Cloudflare Worker: CORS preflight passed');
+          const depcatMint = 'B4v7fATuSdtNsJximsbLXZ5wMenSvujfED71xe5ZxrPk';
+          const depcatResponse = await fetch('https://api.rugcheck.xyz/v1/tokens/' + depcatMint + '/report');
+          if (depcatResponse.ok) {
+            const depcat = await depcatResponse.json();
+            const top = Array.isArray(depcat.topHolders) ? depcat.topHolders.slice(0, 10) : [];
+            const classifiedResponse = await fetch(workerBase + '/classify-holders', {
+              method: 'POST',
+              headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
+              signal: AbortSignal.timeout(12000),
+              body: JSON.stringify({ holders: top.map(h => ({ address: h.owner || h.address, owner: h.owner || '', holderAccount: h.address, pct: h.pct })) })
+            });
+            const classified = await classifiedResponse.json();
+            if (!classifiedResponse.ok || !Array.isArray(classified.classifications)) throw new Error('DEPCAT holder classification endpoint failed');
+            console.log('DEPCAT holder classification:', JSON.stringify(classified.classifications.map(h => ({ address: h.address, pct: h.pct, technical: h.technical, nature: h.nature, reason: h.classificationReason }))).slice(0, 3000));
+            const poolCandidates = classified.classifications.filter(h => h.technical);
+            console.log('DEPCAT verified program-owned/technical accounts:', poolCandidates.length);
+          } else {
+            console.log('DEPCAT RugCheck HTTP', depcatResponse.status, '- real-token classification test skipped');
+          }
           const social = await fetch(workerBase, {
             method: 'POST',
             headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
