@@ -390,7 +390,7 @@ async function inspectWallets(targets,mint,heliusEndpoint=null,heliusApiKey=null
   const evidenceSelection=selectWalletEvidenceSample(list,transactionBySignature,5,10);
   const sample=evidenceSelection.sample.map(item=>item.signature);
   const txs=evidenceSelection.sample.map(item=>item.tx);
-  let tokenIn=0,tokenOut=0,solIn=0,solOut=0,failed=0;const counterparties={},programs={},directTransfers=[];
+  let tokenIn=0,tokenOut=0,tokenBuys=0,tokenSales=0,solIn=0,solOut=0,failed=0;const counterparties={},programs={},directTransfers=[];
   for(let i=0;i<sample.length;i++){
    const sig=sample[i],tx=txs[i];if(sig.err||tx?.meta?.err){failed++;continue;}if(!tx?.meta)continue;
    const keys=(tx.transaction?.message?.accountKeys||[]).map(k=>typeof k==="string"?k:k.pubkey);
@@ -417,6 +417,8 @@ async function inspectWallets(targets,mint,heliusEndpoint=null,heliusApiKey=null
    const tokenFlow=transactionTokenFlow(tx,mint,x.walletAddress);
    if(tokenFlow.out)tokenOut++;
    if(tokenFlow.in)tokenIn++;
+   if(tokenFlow.out&&tokenFlow.swap)tokenSales++;
+   if(tokenFlow.in&&tokenFlow.swap)tokenBuys++;
   }
   const counterpartiesTop=Object.entries(counterparties).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([a,count])=>({address:a,count}));
   const oldest=list.length?list[list.length-1].blockTime:null,newest=list[0]?.blockTime||null;
@@ -428,8 +430,8 @@ async function inspectWallets(targets,mint,heliusEndpoint=null,heliusApiKey=null
   }
   const repeatedTransfers=[...outgoingSignatures.values()].some(signatures=>signatures.size>=2);
   const unavailableTransactions=evidenceSelection.unavailable;
-  const assessment=assessWalletBehavior({usableTransactions:usable,failedTransactions:failed,unavailableTransactions,tokenOutflows:tokenOut,solIn,solOut,repeatedOutgoingCounterparty:repeatedTransfers});
-  const data={...safeX,address:x.walletAddress,holderAccount:x.tokenAccount?x.address:(x.holderAccount||null),holderMint:x.holderMint||null,accountOwner:x.accountOwner,executable:x.executable,technicalAccount:false,accountKind:x.accountOwner==="11111111111111111111111111111111"?"WALLET_SYSTEM":"WALLET",signatureCountReturned:list.length,signatureCountOwner:(signatureMap.get(x.walletAddress||x.address)||[]).length,signatureCountHolderAccount:(x.holderAccount?(signatureMap.get(x.holderAccount)||[]).length:0),historySampled:usable,transactionsRequested:evidenceSelection.requested,transactionsFetched:txs.filter(Boolean).length,historyCompletenessPct:evidenceSelection.requested?Math.round(usable/evidenceSelection.requested*100):0,failedTransactionsInSample:failed,firstObservedTimestamp:oldest,lastObservedTimestamp:newest,tokenInflowsInSample:tokenIn,tokenOutflowsInSample:tokenOut,solInInSample:Number(solIn.toFixed(4)),solOutInSample:Number(solOut.toFixed(4)),frequentCounterparties:counterpartiesTop,programs:Object.entries(programs).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([program,count])=>({program,count})),transactionsUnavailable:unavailableTransactions,directTransfers:directTransfers.slice(0,20),fundingSourcesInSample:[...new Set(directTransfers.filter(t=>t.direction==="ENTRANT").map(t=>t.counterparty))].slice(0,8),repeatedOutgoingCounterparty:repeatedTransfers};
+  const assessment=assessWalletBehavior({usableTransactions:usable,failedTransactions:failed,unavailableTransactions,tokenOutflows:tokenOut,tokenSales,solIn,solOut,repeatedOutgoingCounterparty:repeatedTransfers});
+  const data={...safeX,address:x.walletAddress,holderAccount:x.tokenAccount?x.address:(x.holderAccount||null),holderMint:x.holderMint||null,accountOwner:x.accountOwner,executable:x.executable,technicalAccount:false,accountKind:x.accountOwner==="11111111111111111111111111111111"?"WALLET_SYSTEM":"WALLET",signatureCountReturned:list.length,signatureCountOwner:(signatureMap.get(x.walletAddress||x.address)||[]).length,signatureCountHolderAccount:(x.holderAccount?(signatureMap.get(x.holderAccount)||[]).length:0),historySampled:usable,transactionsRequested:evidenceSelection.requested,transactionsFetched:txs.filter(Boolean).length,historyCompletenessPct:evidenceSelection.requested?Math.round(usable/evidenceSelection.requested*100):0,failedTransactionsInSample:failed,firstObservedTimestamp:oldest,lastObservedTimestamp:newest,tokenInflowsInSample:tokenIn,tokenOutflowsInSample:tokenOut,tokenBuysInSample:tokenBuys,tokenSalesInSample:tokenSales,solInInSample:Number(solIn.toFixed(4)),solOutInSample:Number(solOut.toFixed(4)),frequentCounterparties:counterpartiesTop,programs:Object.entries(programs).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([program,count])=>({program,count})),transactionsUnavailable:unavailableTransactions,directTransfers:directTransfers.slice(0,20),fundingSourcesInSample:[...new Set(directTransfers.filter(t=>t.direction==="ENTRANT").map(t=>t.counterparty))].slice(0,8),repeatedOutgoingCounterparty:repeatedTransfers};
   data.status=assessment.status;
   data.reason=assessment.reason;
   data.reliabilityScore=assessment.reliabilityScore;
@@ -457,7 +459,7 @@ async function inspectWallets(targets,mint,heliusEndpoint=null,heliusApiKey=null
   // One incoming transfer from a suspect wallet is not enough to accuse the recipient.
   w.linksToSuspectWallets=repeatedSuspectOutgoingLinks(linked,statusByAddress,w.historySampled);
   if(w.linksToSuspectWallets.length){
-   const reassessed=assessWalletBehavior({usableTransactions:w.historySampled,failedTransactions:w.failedTransactionsInSample,tokenOutflows:w.tokenOutflowsInSample,solIn:w.solInInSample,solOut:w.solOutInSample,repeatedOutgoingCounterparty:w.repeatedOutgoingCounterparty,linkedToSuspectWallet:true});
+   const reassessed=assessWalletBehavior({usableTransactions:w.historySampled,failedTransactions:w.failedTransactionsInSample,tokenOutflows:w.tokenOutflowsInSample,tokenSales:w.tokenSalesInSample,solIn:w.solInInSample,solOut:w.solOutInSample,repeatedOutgoingCounterparty:w.repeatedOutgoingCounterparty,linkedToSuspectWallet:true});
    w.status=reassessed.status;
    w.reliabilityScore=reassessed.reliabilityScore;
    w.confidencePct=reassessed.confidencePct;
