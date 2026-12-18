@@ -3,6 +3,7 @@ import { assessWalletBehavior } from "./wallet-audit-core.mjs";
 const cases = [
   ["historique propre de 5 transactions", { usableTransactions: 5 }, "FIABLE"],
   ["historique insuffisant", { usableTransactions: 4 }, "INDÉTERMINÉ"],
+  ["transactions manquantes : pas de FIABLE", { usableTransactions: 8, unavailableTransactions: 2 }, "INDÉTERMINÉ"],
   ["ventes répétées", { usableTransactions: 5, tokenOutflows: 2 }, "SUSPECT"],
   ["échecs répétés", { usableTransactions: 5, failedTransactions: 2 }, "SUSPECT"],
   ["un seul échec ne suffit pas à accuser", { usableTransactions: 4, failedTransactions: 1 }, "INDÉTERMINÉ"],
