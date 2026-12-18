@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks, transactionTokenFlow, walletAlertRate } from "./wallet-audit-core.mjs";
+import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks, transactionTokenFlow, walletAlertRate, aggregateHolderAccounts } from "./wallet-audit-core.mjs";
 const cases = [
   ["historique propre de 5 transactions", { usableTransactions: 5 }, "FIABLE"],
   ["historique insuffisant", { usableTransactions: 4 }, "INDÉTERMINÉ"],
@@ -149,3 +149,15 @@ assert.deepEqual(alertRate, {
 });
 assert.equal(walletAlertRate([{ role: "DÉTENTEUR", status: "INDÉTERMINÉ" }]).alertRatePct, null);
 console.log("PASS taux d'alerte : suspects / verdicts concluants, indéterminés et comptes techniques exclus du dénominateur");
+
+const ranked = aggregateHolderAccounts([
+  { address: "ata-a1", owner: "owner-a", holderAccount: "ata-a1", pct: 4 },
+  { address: "owner-b", pct: 8 },
+  { address: "ata-a2", owner: "owner-a", holderAccount: "ata-a2", pct: 7 },
+  { address: "pool", pct: 99, technical: true },
+  { address: "owner-c", pct: 5 }
+], 2);
+assert.deepEqual(ranked.map(x => x.address), ["owner-a", "owner-b"]);
+assert.equal(ranked[0].pct, 11);
+assert.deepEqual(ranked[0].holderAccounts, ["ata-a1", "ata-a2"]);
+console.log("PASS classement Top N : agrégation multi-ATA avant sélection, comptes techniques exclus");
