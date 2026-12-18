@@ -50,7 +50,7 @@ function walletCoverageHtml(c){
  const rankingComplete=c.rankingComplete!==false;
  const label=target===50?(!rankingComplete?"OBJECTIF 50 % NON CERTIFIABLE — CLASSEMENT PARTIEL":(c.meetsTarget?"OBJECTIF 50 % ATTEINT":"OBJECTIF 50 % NON ATTEINT")):"COUVERTURE WALLET";
  const cls=target===50?(!rankingComplete?"warn":(c.meetsTarget?"good":"bad")):"warn";
- const denominator=target===50?(c.targetHolders||20):(c.holders||0);
+ const denominator=c.targetHolders||c.holders||0;
  const evidenceCount=fmt(c.holdersWithEvidence||0,0)+" / "+fmt(denominator,0);
  const detail=target===50
   ?"Wallets individuels avec au moins "+fmt(c.minimumTransactionsPerWallet||3,0)+" transactions réellement récupérées : "+evidenceCount+" ciblés. Propriétaires individuels confirmés : "+fmt(c.holders||0,0)+". Seuil requis : 10 sur 20. "+(rankingComplete?"Classement exhaustif.":"Classement non exhaustif : le Top20 exact n’est pas garanti.")
