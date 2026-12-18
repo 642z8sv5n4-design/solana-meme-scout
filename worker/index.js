@@ -58,7 +58,7 @@ async function rpcRequest(endpoint,body){
    const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(9000)});
    if(r.status===429){
     last=Error("HTTP 429");
-    if(attempt<2)await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));
+    if(attempt<2){const header=Number(r.headers.get("Retry-After"));const delay=Number.isFinite(header)&&header>0?Math.min(3000,header*1000):500*(attempt+1);await new Promise(resolve=>setTimeout(resolve,delay));}
     continue;
    }
    if(!r.ok)throw Error("HTTP "+r.status);
