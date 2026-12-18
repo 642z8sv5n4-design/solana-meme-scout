@@ -84,7 +84,7 @@ jobs:
             method: 'POST',
             headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
             signal: AbortSignal.timeout(8000),
-            body: JSON.stringify({ holders: [{ address: knownPool, owner: knownPool, pct: 26.2, label: 'PumpSwap liquidity pool' }] })
+            body: JSON.stringify({ mint: 'B4v7fATuSdtNsJximsbLXZ5wMenSvujfED71xe5ZxrPk', holders: [{ address: knownPool, owner: knownPool, pct: 26.2, label: 'PumpSwap liquidity pool' }] })
           });
           const poolCheck = await poolCheckResponse.json();
           console.log('Known DEPCAT PumpSwap pool classification:', JSON.stringify(poolCheck));
