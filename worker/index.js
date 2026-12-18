@@ -168,7 +168,7 @@ async function rpcBatchFast(calls,heliusEndpoint=null){
  if(out.every(value=>value===null||value===undefined))throw last||Error("RPC batch rapide indisponible");
  return out;
 }
-async function inspectWallets(targets,mint,heliusEndpoint=null){
+async function inspectWallets(targets,mint,heliusEndpoint=null,heliusApiKey=null){
  const tokenPrograms=["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
  const addresses=[...new Set(targets.flatMap(x=>[x.address,x.holderAccount,...(Array.isArray(x.holderAccounts)?x.holderAccounts:[])]).filter(x=>typeof x==="string"&&x))];
  const accountMap=new Map();let accountError=null;
@@ -216,9 +216,35 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
  // Query both addresses so an empty owner history is not mistaken for inactivity.
  const walletAddresses=[...new Set(prepared.filter(x=>!x.technical).map(x=>x.walletAddress).filter(Boolean))];
  const historyAddresses=walletHistoryAddresses(prepared);
- const signatureMap=new Map();let signatureError=null;
- for(let i=0;i<historyAddresses.length;i+=10){
-  const chunk=historyAddresses.slice(i,i+10);
+ const signatureMap=new Map(),heliusRawBySignature=new Map(),heliusCoveredAddresses=new Set();
+ let signatureError=null,transactionError=null;
+ // Helius Parsed Events fournit l'historique brut du wallet et de tous ses ATA
+ // en une requête paginable, au lieu de multiplier signatures + getTransaction.
+ if(heliusApiKey&&walletAddresses.length){
+  await mapLimit(walletAddresses,3,async address=>{
+   try{
+    const url="https://mainnet.helius-rpc.com/v1/parsed-events/transaction-history?api-key="+encodeURIComponent(heliusApiKey);
+    const response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({address,limit:10,sortOrder:"desc",status:"any",tokenAccounts:"all",rawTransaction:"jsonParsed"}),signal:AbortSignal.timeout(15000)});
+    if(!response.ok)throw Error("Helius Parsed Events HTTP "+response.status);
+    const payload=await response.json();
+    if(!Array.isArray(payload?.data))throw Error("Helius Parsed Events : réponse historique invalide");
+    const records=payload.data.filter(x=>x?.signature);
+    if(!records.length)return;
+    signatureMap.set(address,records.map(record=>{
+     const raw=record.rawTransaction||null;
+     const parsed=record.parsed||{};
+     const err=raw?.meta?.err??(parsed.transactionStatus==="ERROR"?(parsed.error||"transaction failed"):null);
+     if(raw)heliusRawBySignature.set(record.signature,raw);
+     return {signature:record.signature,blockTime:parsed.blockTime??raw?.blockTime??null,err};
+    }));
+    const wallet=prepared.find(x=>x.walletAddress===address);
+    for(const covered of [address,wallet?.holderAccount,wallet?.tokenAccountAddress,...(wallet?.holderAccounts||[])].filter(Boolean))heliusCoveredAddresses.add(covered);
+   }catch(e){signatureError=signatureError||"Helius Parsed Events : "+redactRpcSecrets(e.message||e);}
+  });
+ }
+ const rpcHistoryAddresses=historyAddresses.filter(address=>!heliusCoveredAddresses.has(address));
+ for(let i=0;i<rpcHistoryAddresses.length;i+=10){
+  const chunk=rpcHistoryAddresses.slice(i,i+10);
   const calls=chunk.map((address,j)=>({jsonrpc:"2.0",id:"sig-"+i+"-"+j,method:"getSignaturesForAddress",params:[address,{limit:30,commitment:"confirmed"}]}));
   try{
    const results=await rpcBatch(calls,heliusEndpoint);
@@ -257,18 +283,19 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
    }
   }
  }
- const transactionRequests=[],transactionIds=new Map();
+ const transactionRequests=[],transactionIds=new Map(),transactionMap=new Map();
  for(const x of prepared.filter(x=>!x.technical)){
   const list=mergeWalletSignatures(x,signatureMap);
   for(const sig of list.slice(0,7)){
    if(!transactionIds.has(sig.signature)){
-    const id="tx-"+transactionRequests.length;
+    const id="tx-"+transactionIds.size;
     transactionIds.set(sig.signature,id);
-    transactionRequests.push({jsonrpc:"2.0",id,method:"getTransaction",params:[sig.signature,{encoding:"jsonParsed",commitment:"confirmed",maxSupportedTransactionVersion:1}]});
+    const archived=heliusRawBySignature.get(sig.signature);
+    if(archived)transactionMap.set(id,archived);
+    else transactionRequests.push({jsonrpc:"2.0",id,method:"getTransaction",params:[sig.signature,{encoding:"jsonParsed",commitment:"confirmed",maxSupportedTransactionVersion:1}]});
    }
   }
  }
- const transactionMap=new Map();let transactionError=null;
  for(let i=0;i<transactionRequests.length;i+=20){
   const chunk=transactionRequests.slice(i,i+20);
   try{
@@ -595,7 +622,7 @@ export default{async fetch(req,env){
    holderLimit
   ));
   const [walletHistory,sources]=await Promise.all([
-   within(inspectWallets(walletTargets.slice(0,21),String(b.token||""),heliusEndpoint),120000,"Audit groupé des wallets trop long"),
+   within(inspectWallets(walletTargets.slice(0,21),String(b.token||""),heliusEndpoint,env.HELIUS_API_KEY),120000,"Audit groupé des wallets trop long"),
    Promise.all(urls.map(async x=>{
     try{return{...x,content:await within(readPage(x.url),7000,"Lecture de source trop longue")}}catch(e){return{...x,error:String(e.message||e)}}
    }))
