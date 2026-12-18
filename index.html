@@ -169,7 +169,7 @@ async function analyse(){
    if(!rpcHolderFallback?.length){const de=dx.status==="rejected"?(dx.reason?.message||"échec DexScreener"):"aucune paire trouvée";const re=rc.status==="rejected"?(rc.reason?.message||"échec RugCheck"):"rapport vide";throw Error("Aucune donnée reçue. Marché : "+de+". Sécurité : "+re+". RPC détenteurs indisponible. Vérifie le Mint Solana ou réessaie.");}
   }
   pairs.sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0));const p=pairs[0]||{},t=p.baseToken||rug?.tokenMeta||{};
-  const liq=p.liquidity?.usd??null,vol=p.volume?.h24??null,tx=p.txns?.h24,mc=p.marketCap??p.fdv??null,change=p.priceChange?.h24??null;
+  const liq=p.liquidity?.usd??null,vol=p.volume?.h24??null,tx=p.txns?.h24,mc=p.marketCap??null,fdv=p.fdv??null,change=p.priceChange?.h24??null;
   let marketRisk=0,securityRisk=0,flags=[],checks=0,available=0;
   if(pairs.length){available+=1;checks+=1;if(liq==null){marketRisk+=15;flags.push("Liquidité non renseignée")}else if(liq<5000){marketRisk+=25;flags.push("Liquidité très faible (< 5 000 $)")}else if(liq<20000){marketRisk+=16;flags.push("Liquidité faible (< 20 000 $)")}else if(liq<50000){marketRisk+=8;flags.push("Liquidité encore limitée")}
    if(vol==null){marketRisk+=8;flags.push("Volume 24 h absent")}else if(vol<1000){marketRisk+=12;flags.push("Volume 24 h très faible")}else if(vol<10000){marketRisk+=6;flags.push("Volume 24 h limité")}
@@ -267,7 +267,7 @@ async function analyse(){
   const conf=pairs.length&&rug?"Marché + sécurité reçus":pairs.length?"Marché reçu · sécurité absente":rug?"Sécurité reçue · marché absent":"Données très incomplètes";
   $("confidence").textContent="Couverture : "+conf;
   $("tokenName").textContent=(t.name||"Token inconnu")+" ("+(t.symbol||"—")+")";
-  $("metrics").innerHTML=metric("Prix",p.priceUsd?money(Number(p.priceUsd)):"—")+metric("Liquidité",money(liq))+metric("Volume 24 h",money(vol))+metric("Capitalisation / FDV",money(mc))+metric("Variation 24 h",change==null?"—":(change>0?"+":"")+fmt(change)+" %")+metric("Paires Solana",fmt(pairs.length,0));
+  $("metrics").innerHTML=metric("Prix",p.priceUsd?money(Number(p.priceUsd)):"—")+metric("Liquidité",money(liq))+metric("Volume 24 h",money(vol))+metric(mc!=null?"Capitalisation":"FDV · capitalisation indisponible",money(mc??fdv))+metric("Variation 24 h",change==null?"—":(change>0?"+":"")+fmt(change)+" %")+metric("Paires Solana",fmt(pairs.length,0));
   $("activity").innerHTML=listRows({"Achats / 24 h":fmt(tx?.buys,0),"Ventes / 24 h":fmt(tx?.sells,0),"Ratio achats/ventes":tx?.buys!=null&&tx?.sells!=null?(tx.sells?fmt(tx.buys/tx.sells)+"x":"—"):"—","DEX principal":safe(p.dexId||"—"),"Âge de la paire":p.pairCreatedAt?fmt((Date.now()-p.pairCreatedAt)/86400000,1)+" jours":"—"});
   const lp=rug?.lpLockedPct??"—";
   $("security").innerHTML=rug?listRows({"Score RugCheck brut":fmt(rug.score,0),"Programme":safe(rug.tokenProgram||"—"),"Autorité mint":mintAuth?"ACTIVE ⚠️":"Révoquée / absente","Autorité freeze":freezeAuth?"ACTIVE ⚠️":"Révoquée / absente","Liquidité verrouillée (rapport)":lp==="—"?"Non renseigné":fmt(lp)+" %","Nombre de marchés":fmt(markets.length,0)}):"Rapport de sécurité indisponible. Ne considère pas ce token comme vérifié.";
