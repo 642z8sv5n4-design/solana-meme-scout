@@ -29,9 +29,9 @@ async function readPage(raw){
  }catch(e){throw Error(last+" ; secours : "+String(e.message||e))}
 }
 const RPC_ENDPOINTS=[
- "https://moltnode.ag/solana",
+ "https://api.mainnet-beta.solana.com",
  "https://solana-rpc.publicnode.com",
- "https://api.mainnet-beta.solana.com"
+ "https://moltnode.ag/solana"
 ];
 let rpcPreferredEndpoint=null;
 let rpcRequestQueue=Promise.resolve();
@@ -48,11 +48,11 @@ async function paceRpcRequest(){
 }
 async function rpcRequest(endpoint,body){
  let last;
- for(let attempt=0;attempt<3;attempt++){
+ for(let attempt=0;attempt<2;attempt++){
   await paceRpcRequest();
   try{
-   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
-   if(r.status===429){last=Error("HTTP 429");if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));continue;}
+   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(6500)});
+   if(r.status===429){last=Error("HTTP 429");if(attempt<2)await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));continue;}
    if(!r.ok)throw Error("HTTP "+r.status);
    return await r.json();
   }catch(e){last=e;if(attempt===2)break;}
