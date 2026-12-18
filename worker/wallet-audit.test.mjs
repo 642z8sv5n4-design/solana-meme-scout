@@ -4,17 +4,18 @@ const cases = [
   ["historique propre de 5 transactions", { usableTransactions: 5 }, "FIABLE"],
   ["historique insuffisant", { usableTransactions: 4 }, "INDÉTERMINÉ"],
   ["transactions manquantes : pas de FIABLE", { usableTransactions: 8, unavailableTransactions: 2 }, "INDÉTERMINÉ"],
-  ["ventes répétées", { usableTransactions: 5, tokenOutflows: 2 }, "SUSPECT"],
+  ["ventes répétées identifiées par swap", { usableTransactions: 5, tokenOutflows: 2, tokenSales: 2 }, "SUSPECT"],
+  ["sorties token répétées sans swap identifié", { usableTransactions: 5, tokenOutflows: 2 }, "INDÉTERMINÉ"],
   ["échecs répétés sans signal comportemental", { usableTransactions: 5, failedTransactions: 2 }, "INDÉTERMINÉ"],
   ["transactions échouées seules", { usableTransactions: 0, failedTransactions: 5 }, "INDÉTERMINÉ"],
   ["un seul échec ne suffit pas à accuser", { usableTransactions: 4, failedTransactions: 1 }, "INDÉTERMINÉ"],
   ["sortie SOL importante isolée insuffisante", { usableTransactions: 5, solIn: 0.2, solOut: 8 }, "INDÉTERMINÉ"],
-  ["sorties SOL avec ventes répétées", { usableTransactions: 5, tokenOutflows: 2, solIn: 0.2, solOut: 8 }, "SUSPECT"],
+  ["sorties SOL avec ventes répétées identifiées", { usableTransactions: 5, tokenOutflows: 2, tokenSales: 2, solIn: 0.2, solOut: 8 }, "SUSPECT"],
   ["signal isolé insuffisant", { usableTransactions: 1, solIn: 0, solOut: 8 }, "INDÉTERMINÉ"],
-  ["transferts répétés sans contrepartie suspecte", { usableTransactions: 5, repeatedOutgoingCounterparty: true }, "INDÉTERMINÉ"],
-  ["transferts répétés liés à un wallet suspect", { usableTransactions: 5, repeatedOutgoingCounterparty: true, linkedToSuspectWallet: true }, "SUSPECT"],
+  ["transferts répétés sans contrepartie suspecte", { usableTransactions: 5, tokenOutflows: 2, repeatedOutgoingCounterparty: true }, "INDÉTERMINÉ"],
+  ["transferts répétés liés à un wallet suspect", { usableTransactions: 5, tokenOutflows: 2, repeatedOutgoingCounterparty: true, linkedToSuspectWallet: true }, "SUSPECT"],
   ["lien avec wallet suspect", { usableTransactions: 5, linkedToSuspectWallet: true }, "SUSPECT"],
-  ["une seule vente reste prudente", { usableTransactions: 5, tokenOutflows: 1 }, "FIABLE"],
+  ["une seule vente identifiée reste prudente", { usableTransactions: 5, tokenOutflows: 1, tokenSales: 1 }, "FIABLE"],
   ["historique vide", {}, "INDÉTERMINÉ"]
 ];
 for (const [name, input, expected] of cases) {
