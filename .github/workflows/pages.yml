@@ -502,13 +502,16 @@ jobs:
               signal: AbortSignal.timeout(120000), body: JSON.stringify({ mint: token.mint })
             });
             const hj = await hr.json();
-            const top = Array.isArray(hj.topHolders) ? hj.topHolders.slice(0, 100) : [];
-            if (!hr.ok || top.length < 10) throw new Error(token.name + ': Solana RPC top-holder endpoint returned only ' + top.length + ' holders: ' + JSON.stringify(hj).slice(0, 500));
-            if (top.some(h => !h.address || !Number.isFinite(Number(h.pct)) || Number(h.pct) <= 0)) throw new Error(token.name + ': invalid RPC top-holder record');
-            console.log(token.name + ' RPC top 20:', JSON.stringify({ count: top.length, source: hj.source, rankingComplete: hj.rankingComplete, totalTokenAccounts: hj.totalTokenAccounts, providerReportedTotal: hj.providerReportedTotal, scannedTokenAccounts: hj.scannedTokenAccounts, uniqueOwners: hj.uniqueOwners, unresolvedTokenAccounts: hj.unresolvedTokenAccounts, heliusRequests: hj.heliusRequests, pagesScanned: hj.pagesScanned, coverageNote: hj.coverageNote, first: top[0] }));
-              if (token.name === 'BONK' && Number(hj.pagesScanned || 0) < 2) throw new Error('Helius getTokenAccounts pagination did not advance beyond page 1 for BONK');
             const rr = await fetch('https://api.rugcheck.xyz/v1/tokens/' + token.mint + '/report');
             const report = rr.ok ? await rr.json() : {};
+            const useHeliusRanking = hj.rankingComplete === true || !Array.isArray(report.topHolders) || report.topHolders.length < 20;
+            const candidateSource = useHeliusRanking ? hj.source : 'RugCheck fallback (Helius ranking incomplete)';
+            const candidateRows = useHeliusRanking ? hj.topHolders : report.topHolders;
+            const top = Array.isArray(candidateRows) ? candidateRows.slice(0, 100) : [];
+            if (!hr.ok || top.length < 10) throw new Error(token.name + ': holder candidate endpoint returned only ' + top.length + ' holders: ' + JSON.stringify(hj).slice(0, 500));
+            if (top.some(h => !h.address || !Number.isFinite(Number(h.pct)) || Number(h.pct) <= 0)) throw new Error(token.name + ': invalid holder candidate record');
+            console.log(token.name + ' holder candidates:', JSON.stringify({ count: top.length, source: candidateSource, heliusRankingComplete: hj.rankingComplete, totalTokenAccounts: hj.totalTokenAccounts, providerReportedTotal: hj.providerReportedTotal, scannedTokenAccounts: hj.scannedTokenAccounts, uniqueOwners: hj.uniqueOwners, unresolvedTokenAccounts: hj.unresolvedTokenAccounts, heliusRequests: hj.heliusRequests, pagesScanned: hj.pagesScanned, coverageNote: hj.coverageNote, first: top[0] }));
+            if (token.name === 'BONK' && Number(hj.pagesScanned || 0) < 2) throw new Error('Helius getTokenAccounts pagination did not advance beyond page 1 for BONK');
             const cr = await fetch(workerBase + '/classify-holders', {
               method: 'POST', headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
               signal: AbortSignal.timeout(90000),
