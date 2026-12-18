@@ -140,13 +140,13 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
  const signatureMap=new Map();let signatureError=null;
  for(let i=0;i<walletAddresses.length;i+=10){
   const chunk=walletAddresses.slice(i,i+10);
-  const calls=chunk.map((address,j)=>({jsonrpc:"2.0",id:"sig-"+i+"-"+j,method:"getSignaturesForAddress",params:[address,{limit:25,commitment:"confirmed"}]}));
+  const calls=chunk.map((address,j)=>({jsonrpc:"2.0",id:"sig-"+i+"-"+j,method:"getSignaturesForAddress",params:[address,{limit:30,commitment:"confirmed"}]}));
   try{
    const results=await rpcBatch(calls,heliusEndpoint);
    for(let j=0;j<chunk.length;j++){
     let list=Array.isArray(results[j])?results[j]:[];
     if(!list.length){
-     try{const single=await rpc("getSignaturesForAddress",[chunk[j],{limit:25,commitment:"confirmed"}],heliusEndpoint);if(Array.isArray(single))list=single}
+     try{const single=await rpc("getSignaturesForAddress",[chunk[j],{limit:30,commitment:"confirmed"}],heliusEndpoint);if(Array.isArray(single))list=single}
      catch(e){signatureError=signatureError||String(e.message||e)}
     }
     signatureMap.set(chunk[j],list);
@@ -154,7 +154,7 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
   }catch(e){
    signatureError=signatureError||String(e.message||e);
    for(const address of chunk){
-    try{const list=await rpc("getSignaturesForAddress",[address,{limit:25,commitment:"confirmed"}],heliusEndpoint);signatureMap.set(address,Array.isArray(list)?list:[])}
+    try{const list=await rpc("getSignaturesForAddress",[address,{limit:30,commitment:"confirmed"}],heliusEndpoint);signatureMap.set(address,Array.isArray(list)?list:[])}
     catch(err){signatureError=signatureError||String(err.message||err);signatureMap.set(address,[])}
    }
   }
@@ -162,7 +162,7 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
  const transactionRequests=[],transactionIds=new Map();
  for(const x of prepared.filter(x=>!x.technical)){
   const list=signatureMap.get(x.walletAddress)||[];
-  for(const sig of list.slice(0,10)){
+  for(const sig of list.slice(0,20)){
    if(!transactionIds.has(sig.signature)){
     const id="tx-"+transactionRequests.length;
     transactionIds.set(sig.signature,id);
@@ -185,12 +185,21 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
    for(const call of chunk)transactionMap.set(call.id,null);
   }
  }
+ // Certains RPC acceptent les lots mais omettent des transactions archivées :
+ // retenter individuellement uniquement les transactions manquantes, Helius en premier.
+ for(const call of transactionRequests){
+  if(transactionMap.get(call.id))continue;
+  try{
+   const tx=await rpc("getTransaction",call.params,heliusEndpoint);
+   if(tx)transactionMap.set(call.id,tx);
+  }catch(e){transactionError=transactionError||String(e.message||e)}
+ }
  const results=prepared.map(x=>{
   const address=x.walletAddress||x.address;
   const {initialAccount,account,systemProgram,...safeX}=x;
   if(x.systemProgram)return {...safeX,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:"PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Adresse du System Program Solana : compte technique, pas un wallet individuel."};
   if(x.technical)return {...safeX,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:x.executable?"PROGRAMME":"COMPTE_GÉRÉ_PAR_PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Compte détenu ou exécuté par un programme Solana ; exclu du classement des wallets individuels."};
-  const list=signatureMap.get(x.walletAddress)||[],sample=list.slice(0,10);
+  const list=signatureMap.get(x.walletAddress)||[],sample=list.slice(0,20);
   const txs=sample.map(sig=>transactionMap.get(transactionIds.get(sig.signature))||null);
   let tokenIn=0,tokenOut=0,solIn=0,solOut=0,failed=0;const counterparties={},programs={},directTransfers=[];
   for(let i=0;i<sample.length;i++){
@@ -226,8 +235,9 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
   const outgoingCounts={};
   for(const t of directTransfers.filter(t=>t.direction==="SORTANT"))outgoingCounts[t.counterparty]=(outgoingCounts[t.counterparty]||0)+1;
   const repeatedTransfers=Object.entries(outgoingCounts).some(([address,n])=>n>=3&&walletAddresses.includes(address));
-  const assessment=assessWalletBehavior({usableTransactions:usable,failedTransactions:failed,tokenOutflows:tokenOut,solIn,solOut,repeatedOutgoingCounterparty:repeatedTransfers});
-  const data={...safeX,address:x.walletAddress,holderAccount:x.tokenAccount?x.address:(x.holderAccount||null),holderMint:x.holderMint||null,accountOwner:x.accountOwner,executable:x.executable,technicalAccount:false,accountKind:x.accountOwner==="11111111111111111111111111111111"?"WALLET_SYSTEM":"WALLET",signatureCountReturned:list.length,historySampled:usable,transactionsFetched:txs.filter(Boolean).length,failedTransactionsInSample:failed,firstObservedTimestamp:oldest,lastObservedTimestamp:newest,tokenInflowsInSample:tokenIn,tokenOutflowsInSample:tokenOut,solInInSample:Number(solIn.toFixed(4)),solOutInSample:Number(solOut.toFixed(4)),frequentCounterparties:counterpartiesTop,programs:Object.entries(programs).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([program,count])=>({program,count})),transactionsUnavailable:txs.filter(v=>!v).length,directTransfers:directTransfers.slice(0,20),fundingSourcesInSample:[...new Set(directTransfers.filter(t=>t.direction==="ENTRANT").map(t=>t.counterparty))].slice(0,8),repeatedOutgoingCounterparty:repeatedTransfers};
+  const unavailableTransactions=txs.filter(v=>!v).length;
+  const assessment=assessWalletBehavior({usableTransactions:usable,failedTransactions:failed,unavailableTransactions,tokenOutflows:tokenOut,solIn,solOut,repeatedOutgoingCounterparty:repeatedTransfers});
+  const data={...safeX,address:x.walletAddress,holderAccount:x.tokenAccount?x.address:(x.holderAccount||null),holderMint:x.holderMint||null,accountOwner:x.accountOwner,executable:x.executable,technicalAccount:false,accountKind:x.accountOwner==="11111111111111111111111111111111"?"WALLET_SYSTEM":"WALLET",signatureCountReturned:list.length,historySampled:usable,transactionsFetched:txs.filter(Boolean).length,failedTransactionsInSample:failed,firstObservedTimestamp:oldest,lastObservedTimestamp:newest,tokenInflowsInSample:tokenIn,tokenOutflowsInSample:tokenOut,solInInSample:Number(solIn.toFixed(4)),solOutInSample:Number(solOut.toFixed(4)),frequentCounterparties:counterpartiesTop,programs:Object.entries(programs).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([program,count])=>({program,count})),transactionsUnavailable:unavailableTransactions,directTransfers:directTransfers.slice(0,20),fundingSourcesInSample:[...new Set(directTransfers.filter(t=>t.direction==="ENTRANT").map(t=>t.counterparty))].slice(0,8),repeatedOutgoingCounterparty:repeatedTransfers};
   data.status=assessment.status;
   data.reason=assessment.reason;
   if(data.status==="INDÉTERMINÉ"&&(signatureError||transactionError||accountError))data.reason+=" Erreur RPC : "+[accountError,signatureError,transactionError].filter(Boolean).join(" ; ");
