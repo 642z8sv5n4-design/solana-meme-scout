@@ -120,7 +120,7 @@ const coverageBelow = walletIndicatorCoverage([
   ...Array.from({ length: 15 }, (_, i) => ({ role: "DÉTENTEUR", historySampled: 3, address: "holder-" + i })),
   ...Array.from({ length: 5 }, (_, i) => ({ role: "DÉTENTEUR", historySampled: 0, address: "empty-" + i }))
 ], 2_500_000);
-assert.equal(coverageBelow.percent, 45);
+assert.equal(coverageBelow.percent, 75);
 assert.equal(coverageBelow.meetsTarget, false);
 assert.equal(walletIndicatorCoverage([{ role: "DÉTENTEUR", historySampled: 3 }], 1_900_000).targetPercent, null);
 assert.equal(walletHolderLimit(499_999), 10);
