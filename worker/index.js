@@ -73,6 +73,7 @@ async function inspectWallet(address,mint){
 }
 
 async function within(promise,ms,label){let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label)),ms)})])}finally{clearTimeout(timer)}}
+async function mapLimit(items,limit,fn){const out=new Array(items.length);let next=0;await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{while(true){const i=next++;if(i>=items.length)return;out[i]=await fn(items[i],i)}}));return out}
 function isTechnicalHolder(h){
  const label=String(h?.label||h?.name||h?.type||h?.accountType||h?.tag||"");
  return !!(h?.technical||h?.isLp||h?.isLP||h?.isPool||h?.isBurn||h?.isBurned||h?.isProgram||h?.isLocked||h?.isVault||h?.isLiquidityPool)||/pool|liquidity|burn|dead|locker|vault|program|incinerat|amm|market maker/i.test(label);
@@ -112,7 +113,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-8"},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-9"},200,o);
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
  try{
@@ -166,7 +167,7 @@ export default{async fetch(req,env){
    if(address&&!walletTargets.some(x=>x.address===address))walletTargets.push({role:"DÉTENTEUR",address,pct:h.pct??null});
   }
   const [walletHistory,sources]=await Promise.all([
-   Promise.all(walletTargets.slice(0,21).map(async w=>({...w,...await within(inspectWallet(w.address,String(b.token||"")),18000,"Audit wallet trop long")}))),
+   mapLimit(walletTargets.slice(0,21),8,async w=>({...w,...await within(inspectWallet(w.address,String(b.token||"")),18000,"Audit wallet trop long")})),
    Promise.all(urls.map(async x=>{
     try{return{...x,content:await within(readPage(x.url),7000,"Lecture de source trop longue")}}catch(e){return{...x,error:String(e.message||e)}}
    }))
