@@ -113,3 +113,21 @@ export function transactionTokenFlow(tx, mint, walletAddress) {
   }
   return { in: incoming, out };
 }
+
+
+export function walletIndicatorCoverage(wallets = [], marketCapUsd = null) {
+  const holders = (wallets || []).filter(w => w?.role === "DÉTENTEUR" && !w.technicalAccount);
+  const evidenced = holders.filter(w => Number(w.historySampled || 0) >= 3);
+  const pct = holders.length ? Math.round(evidenced.length / holders.length * 100) : 0;
+  const highCap = Number(marketCapUsd) >= 2_000_000;
+  return {
+    holders: holders.length,
+    holdersWithEvidence: evidenced.length,
+    holdersWithoutEnoughHistory: holders.length - evidenced.length,
+    percent: pct,
+    targetPercent: highCap ? 80 : null,
+    meetsTarget: highCap ? pct >= 80 : null,
+    minimumTransactionsPerWallet: 3,
+    marketCapUsd: Number.isFinite(Number(marketCapUsd)) ? Number(marketCapUsd) : null
+  };
+}
