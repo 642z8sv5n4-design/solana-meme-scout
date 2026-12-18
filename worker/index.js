@@ -518,7 +518,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-58",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-59",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   const probeList=[...RPC_ENDPOINTS.map(endpoint=>({endpoint,label:endpoint})),...(heliusEndpoint?[{endpoint:heliusEndpoint,label:"Helius (clé configurée)"}]:[])];
@@ -544,7 +544,7 @@ export default{async fetch(req,env){
    return {endpoint:provider.label==="Helius (clé configurée)"?provider.label:safeRpcEndpoint(provider.label),ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error:redactRpcSecrets(error)};
   }));
   const ok=probes.some(x=>x.slotOk&&x.batchSupported);
-  return reply({ok,version:"meme-scout-20261218-49",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
+  return reply({ok,version:"meme-scout-20261218-59",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
  }
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
@@ -555,27 +555,90 @@ export default{async fetch(req,env){
    const mint=String(b.mint||"");
    if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint))return reply({ok:false,error:"Mint Solana invalide"},400,o);
    try{
-    const [largest,supply]=await Promise.all([
-     rpc("getTokenLargestAccounts",[mint,{commitment:"confirmed"}],heliusEndpoint),
-     rpc("getTokenSupply",[mint,{commitment:"confirmed"}],heliusEndpoint)
-    ]);
-    const accounts=(largest?.value||[]).slice(0,20);
+    const supply=await rpc("getTokenSupply",[mint,{commitment:"confirmed"}],heliusEndpoint);
     const total=String(supply?.value?.amount||"0");
-    if(!accounts.length||!total||total==="0")return reply({ok:false,error:"Aucun détenteur SPL exploitable retourné par le RPC"},502,o);
+    if(!total||total==="0")return reply({ok:false,error:"Supply du mint indisponible"},502,o);
+    const owners=new Map();
+    let scanned=0,unresolvedTokenAccounts=0,pages=0,totalAccounts=null,scanComplete=false,scanError=null;
+    const pageSize=1000,maxPages=250;
+    if(heliusEndpoint){
+     try{
+      while(pages<maxPages){
+       const page=pages+1;
+       await paceRpcRequest();
+       let response=null;
+       for(let attempt=0;attempt<2;attempt++){
+        response=await fetch(heliusEndpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+         jsonrpc:"2.0",id:"holders-"+page,method:"getTokenAccounts",
+         params:{mint,page,limit:pageSize,displayOptions:{showZeroBalance:false}}
+        }),signal:AbortSignal.timeout(15000)});
+        if(response.status!==429||attempt===1)break;
+        const retryAfter=Number(response.headers.get("retry-after"))||1;
+        await new Promise(resolve=>setTimeout(resolve,Math.min(3000,Math.max(500,retryAfter*1000))));
+       }
+       if(!response?.ok)throw Error("Helius getTokenAccounts HTTP "+(response?.status||"indisponible"));
+       const payload=await response.json();
+       if(payload?.error)throw Error("Helius getTokenAccounts RPC "+(payload.error.code||"error")+": "+(payload.error.message||"réponse refusée"));
+       const result=payload?.result;
+       if(!Array.isArray(result?.token_accounts))throw Error("Helius getTokenAccounts : réponse paginée invalide");
+       const rows=result.token_accounts;
+       if(Number.isFinite(Number(result.total)))totalAccounts=Number(result.total);
+       scanned+=rows.length;pages++;
+       for(const row of rows){
+        const owner=String(row.owner||"");
+        const ata=String(row.address||row.pubkey||"");
+        let amount=0n;
+        try{amount=BigInt(String(row.amount??row.tokenAmount?.amount??"0"))}catch{}
+        if(amount<=0n)continue;
+        if(!owner){unresolvedTokenAccounts++;continue;}
+        let entry=owners.get(owner);
+        if(!entry){entry={owner,address:owner,holderAccount:ata||null,holderAccounts:[],amount:0n};owners.set(owner,entry);}
+        entry.amount+=amount;
+        if(ata&&!entry.holderAccounts.includes(ata))entry.holderAccounts.push(ata);
+        if(!entry.holderAccount&&ata)entry.holderAccount=ata;
+       }
+       if(!rows.length||(totalAccounts!==null&&scanned>=totalAccounts)||rows.length<pageSize){scanComplete=true;break;}
+      }
+      if(pages>=maxPages&&totalAccounts!==null&&scanned<totalAccounts)scanComplete=false;
+      if(pages>=maxPages&&totalAccounts===null)scanComplete=false;
+      if(!scanned)throw Error("Helius getTokenAccounts n'a retourné aucun compte token");
+     }catch(e){scanError=redactRpcSecrets(e.message||e);}
+    }
+    if(owners.size){
+     const top=[...owners.values()].sort((a,b)=>a.amount===b.amount?0:(a.amount>b.amount?-1:1)).slice(0,100).map(entry=>{
+      const pct=Number((entry.amount*100000000n)/BigInt(total))/1000000;
+      return {address:entry.owner,owner:entry.owner,holderAccount:entry.holderAccount,holderAccounts:entry.holderAccounts,pct,amount:String(entry.amount),decimals:Number(supply?.value?.decimals??0),label:"",technical:false};
+     }).filter(x=>x.pct>0);
+     const rankingComplete=scanComplete&&unresolvedTokenAccounts===0;
+     return reply({ok:true,mint,source:"Helius getTokenAccounts paginé",rankingComplete,totalTokenAccounts:totalAccounts,scannedTokenAccounts:scanned,uniqueOwners:owners.size,unresolvedTokenAccounts,pagesScanned:pages,topHolders:top,coverageNote:rankingComplete?"Tous les comptes token du mint ont été parcourus et agrégés par propriétaire.":("Classement partiel : "+scanned+" compte(s) parcouru(s) sur "+(totalAccounts??"un total inconnu")+". "+(scanError||"Des comptes restent non résolus ou la limite de pagination a été atteinte."))},200,o);
+    }
+    // Safe fallback when the indexed all-account scan is unavailable.
+    const largest=await rpc("getTokenLargestAccounts",[mint,{commitment:"confirmed"}],heliusEndpoint);
+    const accounts=(largest?.value||[]).slice(0,20);
+    if(!accounts.length)return reply({ok:false,error:"Aucun détenteur SPL exploitable retourné par Helius ou le RPC",details:scanError},502,o);
     const accountResults=await rpc("getMultipleAccounts",[accounts.map(x=>x.address),{encoding:"jsonParsed",commitment:"confirmed"}],heliusEndpoint);
-    const holders=accounts.map((entry,index)=>{
-     const account=accountResults?.value?.[index];
-     const info=account?.data?.parsed?.info||{};
+    const fallbackOwners=new Map();
+    accounts.forEach((entry,index)=>{
+     const account=accountResults?.value?.[index],info=account?.data?.parsed?.info||{};
+     const owner=String(info.owner||"");
      const raw=String(entry.amount||info.tokenAmount?.amount||"0");
-     let pct=0;
-     try{pct=Number((BigInt(raw)*100000000n)/BigInt(total))/1000000}catch{}
-     return {address:entry.address,owner:info.owner||null,holderAccount:entry.address,pct,amount:raw,decimals:Number(supply?.value?.decimals??0),label:"",technical:false};
-    }).filter(x=>x.pct>0).sort((a,b)=>b.pct-a.pct);
-    return reply({ok:true,mint,source:"Solana RPC getTokenLargestAccounts",supply:total,decimals:Number(supply?.value?.decimals??0),topHolders:holders},200,o);
-   }catch(e){return reply({ok:false,error:"Impossible de récupérer les principaux détenteurs via Solana RPC : "+redactRpcSecrets(e.message||e)},502,o)}
+     if(!owner)return;
+     let amount=0n;try{amount=BigInt(raw)}catch{}
+     if(amount<=0n)return;
+     let item=fallbackOwners.get(owner);
+     if(!item){item={address:owner,owner,holderAccount:entry.address,holderAccounts:[],amount:0n};fallbackOwners.set(owner,item);}
+     item.amount+=amount;
+     if(!item.holderAccounts.includes(entry.address))item.holderAccounts.push(entry.address);
+    });
+    const top=[...fallbackOwners.values()].sort((a,b)=>a.amount===b.amount?0:(a.amount>b.amount?-1:1)).slice(0,100).map(entry=>({
+     address:entry.owner,owner:entry.owner,holderAccount:entry.holderAccount,holderAccounts:entry.holderAccounts,
+     pct:Number((entry.amount*100000000n)/BigInt(total))/1000000,amount:String(entry.amount),decimals:Number(supply?.value?.decimals??0),label:"",technical:false
+    }));
+    return reply({ok:true,mint,source:"Solana RPC getTokenLargestAccounts (approximation par token accounts)",rankingComplete:false,scannedTokenAccounts:accounts.length,uniqueOwners:fallbackOwners.size,topHolders:top,coverageNote:"Le fournisseur indexé n'a pas permis de parcourir tous les comptes du mint. Ce classement agrège les principaux token accounts reçus, mais ne garantit pas le Top des propriétaires individuels.",providerError:scanError},200,o);
+   }catch(e){return reply({ok:false,error:"Impossible de récupérer les détenteurs : "+redactRpcSecrets(e.message||e)},502,o)}
   }
   if(new URL(req.url).pathname==="/classify-holders"){
-   const holders=Array.isArray(b.holders)?b.holders.slice(0,20):[];
+   const holders=Array.isArray(b.holders)?b.holders.slice(0,100):[];
    const tokenPrograms=["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
    const prepared=holders.map(h=>({h,address:String(h.owner||h.address||""),holderAccount:String(h.holderAccount||(!h.owner?h.address:"")||"")}));
    const unique=[...new Set(prepared.flatMap(x=>[x.address,x.holderAccount]).filter(x=>x&&x!=="11111111111111111111111111111111"))];
