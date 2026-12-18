@@ -71,5 +71,19 @@ jobs:
           });
           const socialData = await social.json();
           console.log('Social POST: HTTP', social.status, '| mode=', socialData.mode || 'none', '| ok=', socialData.ok, '| error=', socialData.error || socialData.message || 'none', '| models=', JSON.stringify(socialData.errors || []));
+          console.log('Social AI preview:', String(socialData.analysis || socialData.message || '').slice(0, 900));
+          const bonkPair = solana.filter(p => String(p.baseToken?.symbol || '').toUpperCase() === 'BONK').sort((a,b) => (b.liquidity?.usd || 0) - (a.liquidity?.usd || 0))[0];
+          if (bonkPair) {
+            const bonkReportResponse = await fetch('https://api.rugcheck.xyz/v1/tokens/' + bonkPair.baseToken.address + '/report');
+            if (bonkReportResponse.ok) {
+              const bonkReport = await bonkReportResponse.json();
+              console.log('BONK holder sample:', JSON.stringify({
+                mint: bonkPair.baseToken.address,
+                count: bonkReport.topHolders?.length ?? null,
+                first: bonkReport.topHolders?.[0] ?? null,
+                risks: bonkReport.risks?.slice?.(0, 4) ?? null
+              }).slice(0, 1800));
+            } else console.log('BONK RugCheck HTTP', bonkReportResponse.status);
+          } else console.log('BONK pair not found in DexScreener search results');
           if (!social.ok) throw new Error('Social Worker POST failed: HTTP ' + social.status + ' ' + JSON.stringify(socialData));
           NODE
