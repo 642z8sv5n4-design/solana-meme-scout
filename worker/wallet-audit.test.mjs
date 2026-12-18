@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { assessWalletBehavior } from "./wallet-audit-core.mjs";
+import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks } from "./wallet-audit-core.mjs";
 const cases = [
   ["historique propre de 5 transactions", { usableTransactions: 5 }, "FIABLE"],
   ["historique insuffisant", { usableTransactions: 4 }, "INDÉTERMINÉ"],
@@ -19,4 +19,37 @@ for (const [name, input, expected] of cases) {
   assert.ok(result.reason.length > 10, name + ": justification absente");
   console.log("PASS", name, "=>", result.status);
 }
-console.log("Tous les tests unitaires de comportement wallet sont réussis :", cases.length);
+
+const prepared = [
+  { address: "ownerA", walletAddress: "ownerA", holderAccount: "splA", technical: false },
+  { address: "ownerB", walletAddress: "ownerB", holderAccount: "ownerB", technical: false },
+  { address: "program", walletAddress: "program", holderAccount: "splProgram", technical: true }
+];
+assert.deepEqual(walletHistoryAddresses(prepared), ["ownerA", "splA", "ownerB"]);
+console.log("PASS historique détenteur : propriétaire + compte SPL recherchés");
+
+const signatures = new Map([
+  ["ownerA", [{ signature: "sig-owner", blockTime: 10 }]],
+  ["splA", [{ signature: "sig-token", blockTime: 20 }, { signature: "sig-owner", blockTime: 10 }]]
+]);
+assert.deepEqual(mergeWalletSignatures(prepared[0], signatures).map(x => x.signature), ["sig-token", "sig-owner"]);
+console.log("PASS historique fusionné : signatures du propriétaire et du compte SPL dédupliquées");
+
+const suspectStatuses = new Map([["suspect", "SUSPECT"]]);
+assert.deepEqual(repeatedSuspectOutgoingLinks([
+  { direction: "ENTRANT", counterparty: "suspect" }
+], suspectStatuses, 5), []);
+assert.deepEqual(repeatedSuspectOutgoingLinks([
+  { direction: "SORTANT", counterparty: "suspect" }
+], suspectStatuses, 5), []);
+assert.deepEqual(repeatedSuspectOutgoingLinks([
+  { direction: "SORTANT", counterparty: "suspect" },
+  { direction: "SORTANT", counterparty: "suspect" }
+], suspectStatuses, 2), []);
+assert.deepEqual(repeatedSuspectOutgoingLinks([
+  { direction: "SORTANT", counterparty: "suspect" },
+  { direction: "SORTANT", counterparty: "suspect" }
+], suspectStatuses, 3), ["suspect"]);
+console.log("PASS lien suspect : deux sorties répétées + historique exploitable requis");
+
+console.log("Tous les tests unitaires de comportement wallet sont réussis :", cases.length + 3);
