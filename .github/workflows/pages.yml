@@ -388,6 +388,15 @@ jobs:
             const auditedAddresses = new Set(audited.map(x => x.address));
             const missingAudits = auditAddresses.filter(a => !auditedAddresses.has(a));
             console.log('DEPCAT top-holder audit:', JSON.stringify({ requestedUnique: auditAddresses.length, returned: audited.length, missing: missingAudits, statuses: audited.map(x => x.status) }));
+            console.log('DEPCAT per-wallet evidence:', JSON.stringify(audited.map(w => ({
+              address:w.address,status:w.status,reason:w.reason,signatures:w.signatureCountReturned,
+              ownerSignatures:w.signatureCountOwner,holderAccountSignatures:w.signatureCountHolderAccount,
+              requested:w.transactionsRequested,fetched:w.transactionsFetched,usable:w.historySampled,
+              completenessPct:w.historyCompletenessPct,unavailable:w.transactionsUnavailable,
+              failed:w.failedTransactionsInSample,tokenOutflows:w.tokenOutflowsInSample,
+              solIn:w.solInInSample,solOut:w.solOutInSample,repeatedOutgoing:w.repeatedOutgoingCounterparty,
+              linksToSuspect:w.linksToSuspectWallets
+            }))));
             if (!fullAuditResponse.ok || missingAudits.length) throw new Error('Top-holder audit omitted wallet(s): ' + missingAudits.join(', '));
             if (fullAudit.coverage?.walletsInspected !== audited.length) throw new Error('Wallet audit coverage counter does not match returned wallet history');
             const allowedStatuses = new Set(['FIABLE', 'SUSPECT', 'INDÉTERMINÉ']);
