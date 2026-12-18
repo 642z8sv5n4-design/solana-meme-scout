@@ -170,3 +170,17 @@ export function aggregateHolderAccounts(holders = [], limit = 20) {
   }
   return [...owners.values()].sort((a, b) => b.pct - a.pct).slice(0, Math.max(0, Number(limit) || 0));
 }
+
+export function selectWalletEvidenceSample(signatures = [], transactionsBySignature = new Map(), sampleSize = 5, candidateLimit = 10) {
+  const candidates = (signatures || []).slice(0, Math.max(0, Number(candidateLimit) || 0));
+  const sample = [];
+  for (const signature of candidates) {
+    const tx = transactionsBySignature.get(signature.signature) || null;
+    if (signature.err || tx?.meta) {
+      sample.push({ signature, tx });
+      if (sample.length >= sampleSize) break;
+    }
+  }
+  const requested = Math.min(sampleSize, candidates.length);
+  return { sample, requested, unavailable: Math.max(0, requested - sample.length) };
+}
