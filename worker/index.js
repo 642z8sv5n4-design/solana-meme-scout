@@ -518,7 +518,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-66",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-67",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   const probeList=[...RPC_ENDPOINTS.map(endpoint=>({endpoint,label:endpoint})),...(heliusEndpoint?[{endpoint:heliusEndpoint,label:"Helius (clé configurée)"}]:[])];
@@ -544,7 +544,7 @@ export default{async fetch(req,env){
    return {endpoint:provider.label==="Helius (clé configurée)"?provider.label:safeRpcEndpoint(provider.label),ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error:redactRpcSecrets(error)};
   }));
   const ok=probes.some(x=>x.slotOk&&x.batchSupported);
-  return reply({ok,version:"meme-scout-20261218-66",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
+  return reply({ok,version:"meme-scout-20261218-67",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
  }
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
@@ -563,8 +563,7 @@ export default{async fetch(req,env){
     const pageSize=1000,maxPages=1000,maxHeliusRequests=40,pageFingerprints=new Set();
     if(heliusEndpoint){
      try{
-      while(pages<maxPages&&heliusRequests<maxHeliusRequests){
-       const page=pages+1;
+      const fetchHolderPage=async page=>{
        await paceRpcRequest();
        let response=null;
        for(let attempt=0;attempt<2&&heliusRequests<maxHeliusRequests;attempt++){
@@ -582,28 +581,44 @@ export default{async fetch(req,env){
        if(payload?.error)throw Error("Helius getTokenAccounts RPC "+(payload.error.code||"error")+": "+(payload.error.message||"réponse refusée"));
        const result=payload?.result;
        if(!Array.isArray(result?.token_accounts))throw Error("Helius getTokenAccounts : réponse paginée invalide");
-       const rows=result.token_accounts;
        if(result.total!==undefined&&result.total!==null&&Number.isFinite(Number(result.total)))reportedTotal=Number(result.total);
-       // Helius limits each call to 1,000 accounts. Continue until an empty
-       // page; the reported total must not be used alone to claim full coverage.
-       if(!rows.length){scanComplete=true;break;}
-       const fingerprint=rows.slice(0,5).map(x=>String(x.address||x.pubkey||"")).join("|");
-       if(fingerprint&&pageFingerprints.has(fingerprint)){scanError="Pagination Helius non progressive : page répétée";break;}
-       if(fingerprint)pageFingerprints.add(fingerprint);
-       scanned+=rows.length;pages++;
-       for(const row of rows){
-        const owner=String(row.owner||"");
-        const ata=String(row.address||row.pubkey||"");
-        let amount=0n;
-        try{amount=BigInt(String(row.amount??row.tokenAmount?.amount??"0"))}catch{}
-        if(amount<=0n)continue;
-        if(!owner){unresolvedTokenAccounts++;continue;}
-        let entry=owners.get(owner);
-        if(!entry){entry={owner,address:owner,holderAccount:ata||null,holderAccounts:[],amount:0n};owners.set(owner,entry);}
-        entry.amount+=amount;
-        if(ata&&!entry.holderAccounts.includes(ata))entry.holderAccounts.push(ata);
-        if(!entry.holderAccount&&ata)entry.holderAccount=ata;
+       return {page,rows:result.token_accounts};
+      };
+      // Fetch a few page numbers concurrently while pacing request starts to
+      // reduce latency without creating an uncontrolled RPC burst.
+      let nextPage=1;
+      while(nextPage<=maxPages&&heliusRequests<maxHeliusRequests){
+       const batch=[];
+       for(let i=0;i<3&&nextPage<=maxPages&&heliusRequests+i<maxHeliusRequests;i++,nextPage++)batch.push(nextPage);
+       if(!batch.length)break;
+       const results=await Promise.all(batch.map(async page=>{
+        try{return await fetchHolderPage(page)}catch(e){return {page,error:redactRpcSecrets(e.message||e)}}
+       }));
+       results.sort((a,b)=>a.page-b.page);
+       for(const result of results){
+        if(result.error){scanError=result.error;break;}
+        const rows=result.rows||[];
+        if(!rows.length){scanComplete=true;break;}
+        const fingerprint=rows.slice(0,5).map(x=>String(x.address||x.pubkey||"")).join("|");
+        if(fingerprint&&pageFingerprints.has(fingerprint)){scanError="Pagination Helius non progressive : page répétée";break;}
+        if(fingerprint)pageFingerprints.add(fingerprint);
+        scanned+=rows.length;pages++;
+        for(const row of rows){
+         const owner=String(row.owner||"");
+         const ata=String(row.address||row.pubkey||"");
+         let amount=0n;
+         try{amount=BigInt(String(row.amount??row.tokenAmount?.amount??"0"))}catch{}
+         if(amount<=0n)continue;
+         if(!owner){unresolvedTokenAccounts++;continue;}
+         let entry=owners.get(owner);
+         if(!entry){entry={owner,address:owner,holderAccount:ata||null,holderAccounts:[],amount:0n};owners.set(owner,entry);}
+         entry.amount+=amount;
+         if(ata&&!entry.holderAccounts.includes(ata))entry.holderAccounts.push(ata);
+         if(!entry.holderAccount&&ata)entry.holderAccount=ata;
+        }
+        if(scanComplete||scanError)break;
        }
+       if(scanComplete||scanError)break;
       }
       if(!scanComplete&&!scanError)scanError="Budget de requêtes Helius atteint avant la fin de la pagination";
       if(!scanned)throw Error("Helius getTokenAccounts n'a retourné aucun compte token");
