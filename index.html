@@ -81,10 +81,11 @@ async function analyse(){
   const token=rug?.token||{},holders=rug?.topHolders||[],risks=rug?.risks||[],markets=rug?.markets||[];
   const holderInfo=holders.map(h=>{
    const pct=Number(h.pct??h.percentage??0);
-   const label=String(h.name||h.label||h.type||h.accountType||h.tag||"");
+   const label=String(h.name||h.label||h.type||h.accountType||h.tag||h.account_type||"");
    const address=String(h.owner||h.address||"");
-   const technical=!!(h.isLp||h.isPool||h.isBurn||h.isBurned||h.isProgram||h.isLocked)||/pool|liquidity|burn|dead|locker|vault|program|incinerat/i.test(label);
-   return {pct,label,address,technical};
+   const holderAccount=String(h.address||"");
+   const technical=!!(h.isLp||h.isLP||h.isPool||h.isBurn||h.isBurned||h.isProgram||h.isLocked||h.isVault||h.isLiquidityPool)||/pool|liquidity|burn|dead|locker|vault|program|incinerat|amm|market maker/i.test(label);
+   return {pct,label,address,holderAccount,technical};
   }).filter(h=>Number.isFinite(h.pct)&&h.pct>0).sort((a,b)=>b.pct-a.pct);
   const humanHolders=holderInfo.filter(h=>!h.technical);
   const largestHolder=humanHolders[0]||null;
@@ -133,7 +134,7 @@ async function analyse(){
   $("socialSite").value=site||"";
   $("social").innerHTML=(xurl?"Compte X détecté : "+link(xurl,"Ouvrir X")+"<br>":"Compte X : à renseigner ou non détecté<br>")+(tg?"Telegram détecté : "+link(tg.url,"Ouvrir Telegram")+"<br>":"Telegram : à renseigner ou non détecté<br>")+(site?"Site détecté : "+link(site,"Ouvrir le site")+"<br>":"Site officiel : à renseigner ou non détecté<br>")+'<p class="hint">Tu peux compléter ou corriger les liens ci-dessous. L’enquête ne lit que les pages publiquement accessibles ; les blocages des plateformes seront signalés.</p>';
   $("socialaudit").innerHTML='<p class="hint">En attente de l’enquête sociale.</p>';
-  socialContext={name:t.name||"Token",symbol:t.symbol||"",address,onchain:{riskScore:score,verdict,marketRisk,securityRisk,largestUnclassifiedHolder:largestHolder?{address:largestHolder.address,pct:largestHolder.pct,label:largestHolder.label}:null,top10ConcentrationPct:top10Concentration,topHolders:holderInfo.slice(0,10).map(h=>({address:h.address,pct:h.pct,label:h.label,technical:h.technical,explorerUrl:h.address?"https://solscan.io/account/"+encodeURIComponent(h.address):null})),creator:creator?{address:creator,explorerUrl:"https://solscan.io/account/"+encodeURIComponent(creator)}:null,riskFlags:flags}};
+  socialContext={name:t.name||"Token",symbol:t.symbol||"",address,onchain:{riskScore:score,verdict,marketRisk,securityRisk,largestUnclassifiedHolder:largestHolder?{address:largestHolder.address,pct:largestHolder.pct,label:largestHolder.label}:null,top10ConcentrationPct:top10Concentration,topHolders:holderInfo.slice(0,10).map(h=>({address:h.address,holderAccount:h.holderAccount,pct:h.pct,label:h.label,technical:h.technical,explorerUrl:h.address?"https://solscan.io/account/"+encodeURIComponent(h.address):null})),creator:creator?{address:creator,explorerUrl:"https://solscan.io/account/"+encodeURIComponent(creator)}:null,riskFlags:flags}};
   $("breakdown").innerHTML=listRows({"Risque marché (pondération 48 %)":fmt(marketRisk,0)+"/60","Risque sécurité (pondération 52 %)":fmt(securityRisk,0)+"/60","Pénalité rapport absent":rug?"0":"18 points","Pénalité marché absent":pairs.length?"0":"15 points","Données reçues":conf});
   $("links").innerHTML=link("https://rugcheck.xyz/tokens/"+encodeURIComponent(address),"Rapport RugCheck")+"<br>"+link("https://solscan.io/token/"+encodeURIComponent(address),"Token sur Solscan")+"<br>"+link("https://dexscreener.com/solana/"+encodeURIComponent(p.pairAddress||address),"Marché DexScreener")+"<br>"+link("https://x.com/search?q="+encodeURIComponent(t.symbol||address),"Rechercher sur X")+"<br>"+(xurl?link(xurl,"Compte X officiel déclaré")+"<br>":"");
   $("updated").textContent="Analyse effectuée : "+new Date().toLocaleString("fr-FR")+". Rapport RugCheck potentiellement mis en cache.";
