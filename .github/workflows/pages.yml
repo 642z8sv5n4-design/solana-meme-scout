@@ -291,7 +291,7 @@ jobs:
               const health = await fetch(candidate + '/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io' }, signal: AbortSignal.timeout(5000) });
               const healthData = await health.json();
               console.log('Worker health candidate:', candidate, health.status, JSON.stringify(healthData));
-              if (health.ok && ['meme-scout-20261218-26'].includes(healthData.version)) { workerBase = candidate; workerVersion = healthData.version; break; }
+              if (health.ok && ['meme-scout-20261218-27'].includes(healthData.version)) { workerBase = candidate; workerVersion = healthData.version; break; }
             } catch (e) { console.log('Worker candidate unavailable:', candidate, String(e)); }
           }
           if (!workerBase) throw new Error('Neither known Worker URL serves the tested source version');
@@ -307,7 +307,7 @@ jobs:
           if (worker.status !== 200 || allowed !== 'https://642z8sv5n4-design.github.io') throw new Error('Cloudflare Worker CORS/preflight failed: HTTP ' + worker.status + ', origin=' + allowed);
           console.log('Cloudflare Worker: CORS preflight passed');
           console.log('Running live regression checks against Worker v26.');
-          if (workerVersion === 'meme-scout-20261218-26') {
+          if (workerVersion === 'meme-scout-20261218-27') {
           const knownPool = 'ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ';
           const poolCheckResponse = await fetch(workerBase + '/classify-holders', {
             method: 'POST',
@@ -372,7 +372,7 @@ jobs:
             const allowedStatuses = new Set(['FIABLE', 'SUSPECT', 'INDÉTERMINÉ']);
             for (const w of audited) {
               if (!allowedStatuses.has(w.status)) throw new Error('Invalid wallet reliability status: ' + w.status);
-              if (w.status === 'FIABLE' && (Number(w.historySampled || 0) < 5 || Number(w.failedTransactionsInSample || 0) > 0 || Number(w.tokenOutflowsInSample || 0) > 1 || Number(w.repeatedOutgoingCounterparty || 0) > 0)) throw new Error('FIABLE status was assigned without sufficient clean transaction evidence: ' + w.address);
+              if (w.status === 'FIABLE' && (Number(w.historySampled || 0) < 5 || Number(w.failedTransactionsInSample || 0) > 0 || Number(w.transactionsUnavailable || 0) > 0 || Number(w.tokenOutflowsInSample || 0) > 1 || Number(w.repeatedOutgoingCounterparty || 0) > 0)) throw new Error('FIABLE status was assigned without sufficient clean transaction evidence: ' + w.address);
               if (w.status === 'SUSPECT' && !(Number(w.tokenOutflowsInSample || 0) >= 2 || Number(w.failedTransactionsInSample || 0) >= 2 || (Number(w.solOutInSample || 0) >= 5 && Number(w.solOutInSample || 0) > Math.max(Number(w.solInInSample || 0) * 4, 2) || Number(w.repeatedOutgoingCounterparty || 0) > 0 || (w.linksToSuspectWallets || []).length > 0))) throw new Error('SUSPECT status has no matching measured risk signal: ' + w.address);
             }
             const deployedQualified = qualifiedHolderCoverage(auditHolders, audited);
@@ -439,7 +439,7 @@ jobs:
               const allowedStatuses = new Set(['FIABLE', 'SUSPECT', 'INDÉTERMINÉ']);
               for (const w of histories) {
                 if (!allowedStatuses.has(w.status)) throw new Error(token.name + ': invalid wallet status ' + w.status);
-                if (w.status === 'FIABLE' && (Number(w.historySampled || 0) < 5 || Number(w.failedTransactionsInSample || 0) > 0 || Number(w.tokenOutflowsInSample || 0) > 1 || Number(w.repeatedOutgoingCounterparty || 0) > 0)) throw new Error(token.name + ': unsupported FIABLE verdict for ' + w.address);
+                if (w.status === 'FIABLE' && (Number(w.historySampled || 0) < 5 || Number(w.failedTransactionsInSample || 0) > 0 || Number(w.transactionsUnavailable || 0) > 0 || Number(w.tokenOutflowsInSample || 0) > 1 || Number(w.repeatedOutgoingCounterparty || 0) > 0)) throw new Error(token.name + ': unsupported FIABLE verdict for ' + w.address);
                 if (w.status === 'SUSPECT' && !(Number(w.tokenOutflowsInSample || 0) >= 2 || Number(w.failedTransactionsInSample || 0) >= 2 || (Number(w.solOutInSample || 0) >= 5 && Number(w.solOutInSample || 0) > Math.max(Number(w.solInInSample || 0) * 4, 2) || Number(w.repeatedOutgoingCounterparty || 0) > 0 || (w.linksToSuspectWallets || []).length > 0))) throw new Error(token.name + ': unsupported SUSPECT verdict for ' + w.address);
               }
               tokenFullAuditTests++;
