@@ -59,4 +59,12 @@ jobs:
           const allowed = worker.headers.get('access-control-allow-origin');
           if (worker.status !== 200 || allowed !== 'https://642z8sv5n4-design.github.io') throw new Error('Cloudflare Worker CORS/preflight failed: HTTP ' + worker.status + ', origin=' + allowed);
           console.log('Cloudflare Worker: CORS preflight passed');
+          const social = await fetch('https://solana-meme-scout-642.jrjnzd55c4.workers.dev', {
+            method: 'POST',
+            headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: 'So11111111111111111111111111111111111111112', name: 'Wrapped SOL', symbol: 'SOL', urls: [{ type: 'Site officiel', url: 'https://solana.com' }] })
+          });
+          const socialData = await social.json();
+          console.log('Social POST: HTTP', social.status, '| mode=', socialData.mode || 'none', '| ok=', socialData.ok, '| error=', socialData.error || socialData.message || 'none', '| models=', JSON.stringify(socialData.errors || []));
+          if (!social.ok) throw new Error('Social Worker POST failed: HTTP ' + social.status + ' ' + JSON.stringify(socialData));
           NODE
