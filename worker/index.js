@@ -160,7 +160,7 @@ async function inspectWallets(targets,mint){
    const results=await rpcBatch(chunk);
    for(let j=0;j<chunk.length;j++){
     let tx=results[j]||null;
-    if(!tx&&transactionMap.size<20){
+    if(!tx){
      try{const call=chunk[j];tx=await rpc(call.method,call.params)}
      catch(e){transactionError=transactionError||String(e.message||e)}
     }
@@ -171,7 +171,7 @@ async function inspectWallets(targets,mint){
    transactionError=transactionError||String(e.message||e);
    for(const call of chunk){
     let tx=null;
-    if(transactionMap.size<20){try{tx=await rpc(call.method,call.params)}catch(err){transactionError=transactionError||String(err.message||err)}}
+    try{tx=await rpc(call.method,call.params)}catch(err){transactionError=transactionError||String(err.message||err)}
     transactionMap.set(call.id,tx);
    }
   }
