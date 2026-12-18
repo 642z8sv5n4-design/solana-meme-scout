@@ -79,12 +79,28 @@ function isTechnicalHolder(h){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-3"},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-4"},200,o);
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
- if(!env.AI)return reply({error:"Binding IA absent"},503,o);
  try{
-  const b=await req.json(),onchain=b.onchain||{},urls=[];
+  const b=await req.json();
+  if(new URL(req.url).pathname==="/classify-holders"){
+   const holders=Array.isArray(b.holders)?b.holders.slice(0,20):[];
+   const classifications=await Promise.all(holders.map(async h=>{
+    const address=String(h.owner||h.address||"");
+    if(!address)return {...h,technical:false,nature:"INCONNU",classificationReason:"Adresse absente"};
+    try{
+     const info=await rpc("getAccountInfo",[address,{encoding:"base64",commitment:"confirmed"}]);
+     const v=info?.value||null,owner=v?.owner||null,executable=!!v?.executable;
+     const tokenPrograms=["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
+     const technical=!!v&&(executable||(!!owner&&owner!=="11111111111111111111111111111111"&&!tokenPrograms.includes(owner)));
+     return {...h,technical,nature:technical?(executable?"PROGRAMME EXÉCUTABLE":"COMPTE CONTRÔLÉ PAR UN PROGRAMME"):(v?"WALLET SYSTÈME":"INCONNU"),accountOwner:owner,classificationReason:technical?"Adresse détenue par un programme Solana, pas un wallet individuel.":(v?"Compte système Solana.":"Compte non résolu par les RPC publics.")};
+    }catch(e){return {...h,technical:false,nature:"INCONNU",classificationReason:"Vérification RPC impossible : "+String(e.message||e)}}
+   }));
+   return reply({ok:true,classifications},200,o);
+  }
+  const onchain=b.onchain||{},urls=[];
+  if(!env.AI){/* L'analyse on-chain et les vérifications de wallets restent disponibles sans binding IA. */}
   const add=(type,url)=>{if(!url||urls.length>=6)return;try{const clean=cleanUrl(url);if(!urls.some(x=>x.url===clean))urls.push({type,url:clean})}catch{}};
   for(const x of (Array.isArray(b.urls)?b.urls:[]))add(String(x.type||"Source publique"),x.url);
   if(b.token)add("Fiche détenteurs publique complémentaire","https://coinufo.com/token/"+encodeURIComponent(String(b.token)));
@@ -123,12 +139,12 @@ D) SOCIAL — C'EST ESSENTIEL : analyse les publications X récupérées, le com
 E) SYNTHÈSE : verdict social séparé, verdict créateur, verdict wallets/détenteurs, puis verdict global À ÉVITER / ATTENDRE / CANDIDAT À ÉTUDIER. Un détenteur probablement individuel non classé de 20 % ou plus impose au minimum ATTENDRE ; 30 % ou plus impose À ÉVITER tant qu'il n'est pas clairement classé comme compte technique. La concentration reste un risque même si la nature est identifiée, sauf pool/burn confirmé.
 F) FORMAT : réponds en français, avec titres courts et tableaux ou listes très lisibles. Commence par un verdict global. Sépare FAITS, INDICES et INCONNU. Cite les adresses exactes quand utiles. N'invente aucune transaction, identité, statistique, publication, partenariat ou conclusion de fiabilité. Une page Solscan non chargée ne constitue pas un historique analysé. Pour chaque wallet de walletHistory, fournis obligatoirement son statut pré-calculé, sa nature si identifiable, et une justification courte basée sur les transactions réellement échantillonnées. Le statut pré-calculé est un indicateur de comportement observé, pas une garantie morale ou financière. Ne transforme jamais une donnée manquante en FIABLE. Si historySampled est inférieur à 3, conserve INDÉTERMINÉ. Si le statut est SUSPECT, explique précisément le signal mesuré. Si FIABLE, précise « aucun signal suspect détecté dans l'échantillon », jamais « wallet garanti fiable ». Mentionne les sources qui ont échoué et ce que cela empêche de conclure.`;
   const models=[
-   {id:"@cf/google/gemma-4-26b-a4b-it",timeout:18000,options:{chat_template_kwargs:{enable_thinking:false}}},
-   {id:"@cf/zai-org/glm-4.7-flash",timeout:12000,options:{reasoning_effort:"low"}},
-   {id:"@cf/qwen/qwen3.8-27b",timeout:12000,options:{reasoning_effort:"low"}}
+   {id:"@cf/google/gemma-4-26b-a4b-it",timeout:7000,options:{chat_template_kwargs:{enable_thinking:false}}},
+   {id:"@cf/zai-org/glm-4.7-flash",timeout:6500,options:{reasoning_effort:"low"}},
+   {id:"@cf/qwen/qwen3.8-27b",timeout:6500,options:{reasoning_effort:"low"}}
   ];
   let answer=null,used=null,errors=[];
-  for(const config of models){
+  for(const config of (env.AI?models:[])){
    const model=config.id;
    try{
     const z=await within(env.AI.run(model,{messages:[{role:"system",content:"Tu es un analyste de risque factuel, méthodique et prudent. N'invente jamais de données."},{role:"user",content:prompt}],max_tokens:1300,temperature:0.15,...config.options}),config.timeout,"Délai du modèle dépassé");
