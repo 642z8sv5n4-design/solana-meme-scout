@@ -204,16 +204,26 @@ export default{async fetch(req,env){
  if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-13"},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const probes=await Promise.all(RPC_ENDPOINTS.map(async endpoint=>{
-   const started=Date.now();
+   const started=Date.now();let slotOk=false,batchSupported=false,slot=null,error=null;
    try{
     const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"getSlot",params:[]}),signal:AbortSignal.timeout(6500)});
     if(!r.ok)throw Error("HTTP "+r.status);
     const j=await r.json();if(j.error)throw Error("RPC "+(j.error.code??"")+" "+(j.error.message||"erreur"));
     if(typeof j.result!=="number")throw Error("Réponse sans slot");
-    return {endpoint,ok:true,slot:j.result,latencyMs:Date.now()-started};
-   }catch(e){return {endpoint,ok:false,error:String(e.message||e),latencyMs:Date.now()-started}}
+    slotOk=true;slot=j.result;
+   }catch(e){error=String(e.message||e)}
+   try{
+    const batch=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify([
+     {jsonrpc:"2.0",id:"probe-slot",method:"getSlot",params:[]},
+     {jsonrpc:"2.0",id:"probe-version",method:"getVersion",params:[]}
+    ]),signal:AbortSignal.timeout(6500)});
+    if(!batch.ok)throw Error("HTTP "+batch.status);
+    const data=await batch.json();
+    batchSupported=Array.isArray(data)&&data.some(x=>x.id==="probe-slot"&&typeof x.result==="number")&&data.some(x=>x.id==="probe-version"&&x.result);
+   }catch(e){error=(error?error+" ; ":"")+"Batch : "+String(e.message||e)}
+   return {endpoint,ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error};
   }));
-  const ok=probes.some(x=>x.ok);
+  const ok=probes.some(x=>x.batchSupported);
   return reply({ok,version:"meme-scout-20261218-13",probes},ok?200:503,o);
  }
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
