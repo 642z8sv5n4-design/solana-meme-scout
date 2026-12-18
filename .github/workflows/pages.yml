@@ -87,17 +87,14 @@ jobs:
           const rpcCandidates = [
             'https://moltnode.ag/solana',
             'https://public-solana-mainnet.rpcnode.dev',
-            'https://solana-mainnet.gateway.tatum.io',
-            'https://solana-rpc.publicnode.com',
-            'https://api.mainnet-beta.solana.com',
-            'https://api.mainnet.solana.com'
+            'https://solana-mainnet.gateway.tatum.io'
           ];
           for (const endpoint of rpcCandidates) {
             try {
               const single = await fetch(endpoint, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getSlot', params: [] }),
-                signal: AbortSignal.timeout(10000)
+                signal: AbortSignal.timeout(5000)
               });
               const singleJson = await single.json();
               let batchStatus = null, batchShape = null, batchError = null;
@@ -108,7 +105,7 @@ jobs:
                     { jsonrpc: '2.0', id: 11, method: 'getSlot', params: [] },
                     { jsonrpc: '2.0', id: 12, method: 'getTokenLargestAccounts', params: ['DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', { commitment: 'confirmed' }] }
                   ]),
-                  signal: AbortSignal.timeout(12000)
+                  signal: AbortSignal.timeout(6000)
                 });
                 const bj = await batch.json();
                 batchStatus = batch.status;
@@ -172,7 +169,7 @@ jobs:
             const classifiedResponse = await fetch(workerBase + '/classify-holders', {
               method: 'POST',
               headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
-              signal: AbortSignal.timeout(12000),
+              signal: AbortSignal.timeout(6000),
               body: JSON.stringify({ mint: depcatMint, holders: top.map(h => ({ address: h.owner || h.address, owner: h.owner || '', holderAccount: h.address, pct: h.pct })) })
             });
             const classified = await classifiedResponse.json();
