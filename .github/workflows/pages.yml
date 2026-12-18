@@ -119,6 +119,68 @@ jobs:
               console.log('Solana RPC live diagnostic failed:', endpoint, String(e));
             }
           }
+          // Execute the exact Worker v22 source locally in Node against live Solana RPC.
+          // This validates wallet/account logic before requiring the Cloudflare dashboard deployment.
+          const fs = await import('node:fs');
+          const path = await import('node:path');
+          const { pathToFileURL } = await import('node:url');
+          const localDir = '/tmp/solana-meme-scout-worker';
+          fs.mkdirSync(localDir, { recursive: true });
+          fs.copyFileSync('worker/index.js', path.join(localDir, 'index.mjs'));
+          fs.copyFileSync('worker/wallet-audit-core.mjs', path.join(localDir, 'wallet-audit-core.mjs'));
+          const localWorkerModule = await import(pathToFileURL(path.join(localDir, 'index.mjs')).href);
+          const localWorker = localWorkerModule.default;
+          const localOrigin = 'https://642z8sv5n4-design.github.io';
+          const localMint = 'B4v7fATuSdtNsJximsbLXZ5wMenSvujfED71xe5ZxrPk';
+          const localReportResponse = await fetch('https://api.rugcheck.xyz/v1/tokens/' + localMint + '/report');
+          if (!localReportResponse.ok) throw new Error('Local Worker test: DEPCAT RugCheck HTTP ' + localReportResponse.status);
+          const localReport = await localReportResponse.json();
+          const localTop = Array.isArray(localReport.topHolders) ? localReport.topHolders.slice(0, 20) : [];
+          if (localTop.length < 10) throw new Error('Local Worker test: fewer than 10 real DEPCAT holders');
+          const localClassResponse = await localWorker.fetch(new Request('https://local.worker/classify-holders', {
+            method: 'POST', headers: { Origin: localOrigin, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mint: localMint, holders: localTop.map(h => ({
+              address: h.owner || h.address, owner: h.owner || '', holderAccount: h.address, pct: h.pct
+            })) })
+          }), {});
+          const localClass = await localClassResponse.json();
+          if (!localClassResponse.ok || localClass.classifications?.length !== localTop.length) throw new Error('Local Worker test: holder classification count mismatch');
+          const localMap = new Map();
+          for (const x of localClass.classifications) for (const k of [x.owner, x.address, x.holderAccount].filter(Boolean)) localMap.set(k, x);
+          const localHolders = localTop.map(h => {
+            const c = localMap.get(h.owner || h.address) || localMap.get(h.address);
+            return { address: c?.owner || c?.address || h.owner || h.address, owner: c?.owner || h.owner || '',
+              holderAccount: h.address, pct: h.pct, technical: !!c?.technical,
+              classificationKnown: !!c?.technical || c?.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)',
+              nature: c?.nature || 'À VÉRIFIER', classificationReason: c?.classificationReason || '' };
+          });
+          const localExpected = [...new Set([...(localReport.creator ? [localReport.creator] : []),
+            ...localHolders.filter(h => !h.technical).map(h => h.address)].filter(Boolean))];
+          const localAuditResponse = await localWorker.fetch(new Request('https://local.worker/', {
+            method: 'POST', headers: { Origin: localOrigin, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: localMint, name: 'DEPCAT', symbol: 'DEPCAT',
+              onchain: { creator: localReport.creator ? { address: localReport.creator } : null, topHolders: localHolders }, urls: [] })
+          }), {});
+          const localAudit = await localAuditResponse.json();
+          const localHistories = Array.isArray(localAudit.walletHistory) ? localAudit.walletHistory : [];
+          const localReturned = new Set(localHistories.map(x => x.address));
+          const localMissing = localExpected.filter(x => !localReturned.has(x));
+          const localSampled = localHistories.filter(x => Number(x.historySampled || 0) > 0).length;
+          console.log('LOCAL WORKER v22 DEPCAT INTEGRATION:', JSON.stringify({
+            topHoldersReceived: localTop.length, classificationsReturned: localClass.classifications.length,
+            technical: localClass.classifications.filter(x => x.technical).length,
+            individual: localClass.classifications.filter(x => x.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)').length,
+            unresolved: localClass.classifications.filter(x => !x.technical && x.nature !== 'WALLET INDIVIDUEL (COMPTE SYSTEME)').length,
+            expectedWalletAudits: localExpected.length, returnedWalletAudits: localHistories.length,
+            missing: localMissing, sampledWithTransactions: localSampled,
+            statuses: localHistories.map(x => x.status), coverage: localAudit.coverage
+          }));
+          if (!localClassResponse.ok || localMissing.length || localHistories.length !== localExpected.length || !localSampled) {
+            throw new Error('Local Worker v22 integration failed: real top-holder wallet history is still incomplete');
+          }
+          if (localAudit.coverage?.walletsInspected !== localHistories.length) throw new Error('Local Worker v22 coverage counter mismatch');
+          console.log('LOCAL WORKER v22 DEPCAT: PASS — real holders classified and wallet transaction history retrieved.');
+
           const workerCandidates = [
             'https://solana-meme-scout-642.jrjnzd55c4.workers.dev',
             'https://solana-meme-scout-642.jrjnzd55n4.workers.dev'
