@@ -171,8 +171,8 @@ jobs:
               ownersResolved:holders.filter(h=>!!h.owner).length,
               classifications:classified.classifications.length,
               technical:classified.classifications.filter(h=>h.technical).length,
-              individual:classified.classifications.filter(h=>h.nature==='WALLET INDIVIDUEL (COMPTE SYSTEME)').length,
-              unresolved:classified.classifications.filter(h=>!h.technical&&h.nature!=='WALLET INDIVIDUEL (COMPTE SYSTEME)').length
+              individual:classified.classifications.filter(h=>h.nature==='WALLET SOLANA NATIF (SYSTEM PROGRAM)').length,
+              unresolved:classified.classifications.filter(h=>!h.technical&&h.nature!=='WALLET SOLANA NATIF (SYSTEM PROGRAM)').length
             }));
           }
           console.log('LOCAL WORKER RPC TOP-HOLDER + CLASSIFICATION: PASS — 5 unrelated Solana mints, same generic code path.');
@@ -222,7 +222,7 @@ jobs:
             const c = localMap.get(h.owner || h.address) || localMap.get(h.address);
             return { address: c?.owner || c?.address || h.owner || h.address, owner: c?.owner || h.owner || '',
               holderAccount: h.address, pct: h.pct, technical: !!c?.technical,
-              classificationKnown: !!c?.technical || c?.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)',
+              classificationKnown: !!c?.technical || c?.nature === 'WALLET SOLANA NATIF (SYSTEM PROGRAM)',
               nature: c?.nature || 'À VÉRIFIER', classificationReason: c?.classificationReason || '' };
           });
           const localExpected = [...new Set([...(localReport.creator ? [localReport.creator] : []),
@@ -241,9 +241,9 @@ jobs:
           console.log('LOCAL WORKER v27 DEPCAT INTEGRATION:', JSON.stringify({
             topHoldersReceived: localTop.length, classificationsReturned: localClass.classifications.length,
             technical: localClass.classifications.filter(x => x.technical).length,
-            individual: localClass.classifications.filter(x => x.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)').length,
-            unresolved: localClass.classifications.filter(x => !x.technical && x.nature !== 'WALLET INDIVIDUEL (COMPTE SYSTEME)').length,
-            unresolvedDetails: localClass.classifications.filter(x => !x.technical && x.nature !== 'WALLET INDIVIDUEL (COMPTE SYSTEME)').map(x => ({ address: x.address, nature: x.nature, reason: x.classificationReason })),
+            individual: localClass.classifications.filter(x => x.nature === 'WALLET SOLANA NATIF (SYSTEM PROGRAM)').length,
+            unresolved: localClass.classifications.filter(x => !x.technical && x.nature !== 'WALLET SOLANA NATIF (SYSTEM PROGRAM)').length,
+            unresolvedDetails: localClass.classifications.filter(x => !x.technical && x.nature !== 'WALLET SOLANA NATIF (SYSTEM PROGRAM)').map(x => ({ address: x.address, nature: x.nature, reason: x.classificationReason })),
             expectedWalletAudits: localExpected.length, returnedWalletAudits: localHistories.length,
             missing: localMissing, sampledWithTransactions: localSampled, qualifiedHolderCoverage: localQualified,
             statuses: localHistories.map(x => x.status), coverage: localAudit.coverage
@@ -286,7 +286,7 @@ jobs:
             const c = localBonkMap.get(h.owner || h.address) || localBonkMap.get(h.address);
             return { address: c?.owner || c?.address || h.owner || h.address, owner: c?.owner || h.owner || '',
               holderAccount: h.address, pct: h.pct, technical: !!c?.technical,
-              classificationKnown: !!c?.technical || c?.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)',
+              classificationKnown: !!c?.technical || c?.nature === 'WALLET SOLANA NATIF (SYSTEM PROGRAM)',
               nature: c?.nature || 'À VÉRIFIER', classificationReason: c?.classificationReason || '' };
           });
           const localBonkExpected = [...new Set([...(localBonkReport.creator ? [localBonkReport.creator] : []),
@@ -306,9 +306,9 @@ jobs:
           console.log('LOCAL WORKER v27 BONK INTEGRATION:', JSON.stringify({
             topHoldersReceived: localBonkTop.length, classificationsReturned: localBonkClass.classifications.length,
             technical: localBonkClass.classifications.filter(x => x.technical).length,
-            individual: localBonkClass.classifications.filter(x => x.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)').length,
-            unresolved: localBonkClass.classifications.filter(x => !x.technical && x.nature !== 'WALLET INDIVIDUEL (COMPTE SYSTEME)').length,
-            unresolvedDetails: localBonkClass.classifications.filter(x => !x.technical && x.nature !== 'WALLET INDIVIDUEL (COMPTE SYSTEME)').map(x => ({ address: x.address, nature: x.nature, reason: x.classificationReason })),
+            individual: localBonkClass.classifications.filter(x => x.nature === 'WALLET SOLANA NATIF (SYSTEM PROGRAM)').length,
+            unresolved: localBonkClass.classifications.filter(x => !x.technical && x.nature !== 'WALLET SOLANA NATIF (SYSTEM PROGRAM)').length,
+            unresolvedDetails: localBonkClass.classifications.filter(x => !x.technical && x.nature !== 'WALLET SOLANA NATIF (SYSTEM PROGRAM)').map(x => ({ address: x.address, nature: x.nature, reason: x.classificationReason })),
             expectedWalletAudits: localBonkExpected.length, returnedWalletAudits: localBonkHistories.length,
             missing: localBonkMissing, sampledWithTransactions: localBonkSampled, qualifiedHolderCoverage: localBonkQualified,
             statuses: localBonkHistories.map(x => x.status)
@@ -409,7 +409,7 @@ jobs:
               const address = h.owner || h.address;
               const c = classificationByAddress.get(address) || classificationByAddress.get(h.address);
               return { address, owner: h.owner || '', holderAccount: h.address, pct: h.pct,
-                technical: !!c?.technical, classificationKnown: !!c?.technical || c?.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)',
+                technical: !!c?.technical, classificationKnown: !!c?.technical || c?.nature === 'WALLET SOLANA NATIF (SYSTEM PROGRAM)',
                 nature: c?.nature || 'À VÉRIFIER', classificationReason: c?.classificationReason || '' };
             });
             const auditAddresses = [...new Set([
@@ -492,14 +492,14 @@ jobs:
               const c = cMap.get(h.owner || h.address) || cMap.get(h.address);
               return { address: c?.owner || c?.address || h.owner || h.address, owner: c?.owner || h.owner || '',
                 holderAccount: h.address, pct: h.pct, technical: !!c?.technical,
-                classificationKnown: !!c?.technical || c?.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)',
+                classificationKnown: !!c?.technical || c?.nature === 'WALLET SOLANA NATIF (SYSTEM PROGRAM)',
                 nature: c?.nature || 'À VÉRIFIER', classificationReason: c?.classificationReason || '' };
             });
             tokenClassificationTests++;
             console.log(token.name + ' RPC holder classification:', JSON.stringify({ received: top.length, returned: cj.classifications.length,
               technical: cj.classifications.filter(x => x.technical).length,
-              individual: cj.classifications.filter(x => x.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)').length,
-              unresolved: cj.classifications.filter(x => !x.technical && x.nature !== 'WALLET INDIVIDUEL (COMPTE SYSTEME)').length }));
+              individual: cj.classifications.filter(x => x.nature === 'WALLET SOLANA NATIF (SYSTEM PROGRAM)').length,
+              unresolved: cj.classifications.filter(x => !x.technical && x.nature !== 'WALLET SOLANA NATIF (SYSTEM PROGRAM)').length }));
             if (token.full) {
               const expected = [...new Set([...(report.creator ? [report.creator] : []), ...auditHolders.filter(x => !x.technical).map(x => x.address)].filter(Boolean))];
               const marketResponse = await fetch('https://api.dexscreener.com/latest/dex/tokens/' + token.mint);
