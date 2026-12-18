@@ -151,6 +151,44 @@ const coverageBelow = walletIndicatorCoverage([
 assert.equal(coverageBelow.percent, 45);
 assert.equal(coverageBelow.meetsTarget, false);
 assert.equal(walletIndicatorCoverage([{ role: "DÉTENTEUR", historySampled: 3 }], 1_900_000).targetPercent, null);
+const swapMint = "MintTest111111111111111111111111111111111";
+const quoteMint = "QuoteTest11111111111111111111111111111111";
+const swapWallet = "WalletTest11111111111111111111111111111111";
+const tokenAta = "TokenAtaTest111111111111111111111111111111";
+const quoteAta = "QuoteAtaTest111111111111111111111111111111";
+const poolAta = "PoolAtaTest111111111111111111111111111111";
+const jupiterProgram = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
+const makeFlowTx = ({ dex = false, quoteIn = false, solIn = false, tokenIn = false } = {}) => ({
+  transaction: { message: { accountKeys: [swapWallet, tokenAta, quoteAta, poolAta], instructions: [
+    { programId: dex ? jupiterProgram : "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
+    { programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", parsed: { type: "transferChecked", info: { source: tokenAta, destination: poolAta, authority: swapWallet, mint: swapMint } } }
+  ] } },
+  meta: {
+    preBalances: [1_000_000_000, 0, 0, 0],
+    postBalances: [solIn ? 2_000_000_000 : (tokenIn ? 500_000_000 : 1_000_000_000), 0, 0, 0],
+    preTokenBalances: [
+      { accountIndex: 1, mint: swapMint, owner: swapWallet, uiTokenAmount: { uiAmountString: tokenIn ? "0" : "10" } },
+      { accountIndex: 2, mint: quoteMint, owner: swapWallet, uiTokenAmount: { uiAmountString: quoteIn ? "0" : "5" } }
+    ],
+    postTokenBalances: [
+      { accountIndex: 1, mint: swapMint, owner: swapWallet, uiTokenAmount: { uiAmountString: tokenIn ? "10" : "0" } },
+      { accountIndex: 2, mint: quoteMint, owner: swapWallet, uiTokenAmount: { uiAmountString: quoteIn ? "5" : "5" } }
+    ],
+    innerInstructions: []
+  }
+});
+const plainTransferFlow = transactionTokenFlow(makeFlowTx(), swapMint, swapWallet);
+assert.equal(plainTransferFlow.out, true);
+assert.equal(plainTransferFlow.swap, false, "un transfert SPL ordinaire ne doit pas être interprété comme une vente");
+const unpairedDexFlow = transactionTokenFlow(makeFlowTx({ dex: true }), swapMint, swapWallet);
+assert.equal(unpairedDexFlow.swap, false, "un appel DEX sans flux d'actif entrant ne suffit pas à prouver un swap");
+const identifiedSellFlow = transactionTokenFlow(makeFlowTx({ dex: true, solIn: true }), swapMint, swapWallet);
+assert.equal(identifiedSellFlow.out, true);
+assert.equal(identifiedSellFlow.swap, true, "un flux sortant associé à un programme DEX et à un retour SOL peut être identifié comme swap");
+const identifiedBuyFlow = transactionTokenFlow(makeFlowTx({ dex: true, tokenIn: true, quoteIn: true }), swapMint, swapWallet);
+assert.equal(identifiedBuyFlow.in, true);
+assert.equal(identifiedBuyFlow.swap, true, "un flux entrant associé à un programme DEX et à une sortie d'actif peut être identifié comme swap");
+
 const coverageLowCapShort = walletIndicatorCoverage([{ role: "DÉTENTEUR", historySampled: 3 }], 400_000);
 assert.equal(coverageLowCapShort.targetHolders, 10);
 assert.equal(coverageLowCapShort.percent, 10);
