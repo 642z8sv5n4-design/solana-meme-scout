@@ -57,6 +57,10 @@ jobs:
             firstHolder: report.topHolders?.[0] || null,
             risks: report.risks?.slice?.(0, 3) || null
           }).slice(0, 1800));
+          const health = await fetch('https://solana-meme-scout-642.jrjnzd55c4.workers.dev/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io' } });
+          const healthData = await health.json();
+          console.log('Worker health:', health.status, JSON.stringify(healthData));
+          if (!health.ok || healthData.version !== 'meme-scout-20261218-3') throw new Error('Cloudflare Worker has not deployed the tested source version');
           const worker = await fetch('https://solana-meme-scout-642.jrjnzd55c4.workers.dev', {
             method: 'OPTIONS',
             headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Access-Control-Request-Method': 'POST' }
