@@ -34,10 +34,30 @@ const RPC_ENDPOINTS=[
  "https://api.mainnet-beta.solana.com"
 ];
 let rpcPreferredEndpoint=null;
+let rpcRequestQueue=Promise.resolve();
+let rpcLastStartedAt=0;
+async function paceRpcRequest(){
+ let release;
+ const previous=rpcRequestQueue;
+ rpcRequestQueue=new Promise(resolve=>{release=resolve});
+ await previous;
+ const wait=Math.max(0,400-(Date.now()-rpcLastStartedAt));
+ if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+ rpcLastStartedAt=Date.now();
+ release();
+}
 async function rpcRequest(endpoint,body){
- const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
- if(!r.ok)throw Error("HTTP "+r.status);
- return await r.json();
+ let last;
+ for(let attempt=0;attempt<3;attempt++){
+  await paceRpcRequest();
+  try{
+   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+   if(r.status===429){last=Error("HTTP 429");if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));continue;}
+   if(!r.ok)throw Error("HTTP "+r.status);
+   return await r.json();
+  }catch(e){last=e;if(attempt===2)break;}
+ }
+ throw last||Error("RPC indisponible");
 }
 async function rpc(method,params){
  let last="RPC indisponible";
@@ -119,13 +139,13 @@ async function inspectWallets(targets,mint){
  const signatureMap=new Map();let signatureError=null;
  for(let i=0;i<walletAddresses.length;i+=10){
   const chunk=walletAddresses.slice(i,i+10);
-  const calls=chunk.map((address,j)=>({jsonrpc:"2.0",id:"sig-"+i+"-"+j,method:"getSignaturesForAddress",params:[address,{limit:12,commitment:"confirmed"}]}));
+  const calls=chunk.map((address,j)=>({jsonrpc:"2.0",id:"sig-"+i+"-"+j,method:"getSignaturesForAddress",params:[address,{limit:25,commitment:"confirmed"}]}));
   try{
    const results=await rpcBatch(calls);
    for(let j=0;j<chunk.length;j++){
     let list=Array.isArray(results[j])?results[j]:[];
     if(!list.length){
-     try{const single=await rpc("getSignaturesForAddress",[chunk[j],{limit:12,commitment:"confirmed"}]);if(Array.isArray(single))list=single}
+     try{const single=await rpc("getSignaturesForAddress",[chunk[j],{limit:25,commitment:"confirmed"}]);if(Array.isArray(single))list=single}
      catch(e){signatureError=signatureError||String(e.message||e)}
     }
     signatureMap.set(chunk[j],list);
@@ -133,7 +153,7 @@ async function inspectWallets(targets,mint){
   }catch(e){
    signatureError=signatureError||String(e.message||e);
    for(const address of chunk){
-    try{const list=await rpc("getSignaturesForAddress",[address,{limit:12,commitment:"confirmed"}]);signatureMap.set(address,Array.isArray(list)?list:[])}
+    try{const list=await rpc("getSignaturesForAddress",[address,{limit:25,commitment:"confirmed"}]);signatureMap.set(address,Array.isArray(list)?list:[])}
     catch(err){signatureError=signatureError||String(err.message||err);signatureMap.set(address,[])}
    }
   }
@@ -141,7 +161,7 @@ async function inspectWallets(targets,mint){
  const transactionRequests=[],transactionIds=new Map();
  for(const x of prepared.filter(x=>!x.technical)){
   const list=signatureMap.get(x.walletAddress)||[];
-  for(const sig of list.slice(0,5)){
+  for(const sig of list.slice(0,10)){
    if(!transactionIds.has(sig.signature)){
     const id="tx-"+transactionRequests.length;
     transactionIds.set(sig.signature,id);
@@ -155,21 +175,13 @@ async function inspectWallets(targets,mint){
   try{
    const results=await rpcBatch(chunk);
    for(let j=0;j<chunk.length;j++){
-    let tx=results[j]||null;
-    if(!tx){
-     try{const call=chunk[j];tx=await rpc(call.method,call.params)}
-     catch(e){transactionError=transactionError||String(e.message||e)}
-    }
+    const tx=results[j]||null;
     if(!tx)transactionError=transactionError||"Une ou plusieurs transactions sont indisponibles via le RPC";
     transactionMap.set(chunk[j].id,tx);
    }
   }catch(e){
    transactionError=transactionError||String(e.message||e);
-   for(const call of chunk){
-    let tx=null;
-    try{tx=await rpc(call.method,call.params)}catch(err){transactionError=transactionError||String(err.message||err)}
-    transactionMap.set(call.id,tx);
-   }
+   for(const call of chunk)transactionMap.set(call.id,null);
   }
  }
  const results=prepared.map(x=>{
@@ -177,7 +189,7 @@ async function inspectWallets(targets,mint){
   const {initialAccount,account,systemProgram,...safeX}=x;
   if(x.systemProgram)return {...safeX,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:"PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Adresse du System Program Solana : compte technique, pas un wallet individuel."};
   if(x.technical)return {...safeX,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:x.executable?"PROGRAMME":"COMPTE_GÉRÉ_PAR_PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Compte détenu ou exécuté par un programme Solana ; exclu du classement des wallets individuels."};
-  const list=signatureMap.get(x.walletAddress)||[],sample=list.slice(0,5);
+  const list=signatureMap.get(x.walletAddress)||[],sample=list.slice(0,10);
   const txs=sample.map(sig=>transactionMap.get(transactionIds.get(sig.signature))||null);
   let tokenIn=0,tokenOut=0,solIn=0,solOut=0,failed=0;const counterparties={},programs={},directTransfers=[];
   for(let i=0;i<sample.length;i++){
