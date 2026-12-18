@@ -116,10 +116,11 @@ jobs:
             console.log('DEPCAT holder classification:', JSON.stringify(classified.classifications.map(h => ({ address: h.address, pct: h.pct, technical: h.technical, nature: h.nature, reason: h.classificationReason }))).slice(0, 3000));
             const poolCandidates = classified.classifications.filter(h => h.technical);
             console.log('DEPCAT verified program-owned/technical accounts:', poolCandidates.length);
-            const classificationByAddress = new Map(classified.classifications.map(h => [h.address, h]));
+            const classificationByAddress = new Map();
+            for (const x of classified.classifications) for (const k of [x.owner, x.address, x.holderAccount].filter(Boolean)) classificationByAddress.set(k, x);
             const auditHolders = top.map(h => {
               const address = h.owner || h.address;
-              const c = classificationByAddress.get(address);
+              const c = classificationByAddress.get(address) || classificationByAddress.get(h.address);
               return { address, owner: h.owner || '', holderAccount: h.address, pct: h.pct,
                 technical: !!c?.technical, classificationKnown: !!c?.technical || c?.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)',
                 nature: c?.nature || 'À VÉRIFIER', classificationReason: c?.classificationReason || '' };
