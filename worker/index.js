@@ -133,19 +133,23 @@ async function rpcBatchFast(calls,heliusEndpoint=null){
  let last=null;
  const out=new Array(calls.length).fill(null);
  let pending=calls.map((call,index)=>({call,index}));
- // Ne pas arrêter au premier fournisseur qui renvoie quelques transactions :
- // les réponses nulles/absentes doivent être retentées chez les autres RPC.
+ // Garder les résultats partiels et ne demander au fournisseur suivant que
+ // les signatures manquantes. Une réponse batch partielle n'est pas un succès complet.
  for(const endpoint of rpcOrder(heliusEndpoint)){
   if(!pending.length)break;
   try{
-   const data=await rpcRequest(endpoint,pending.map(x=>x.call));
+   await paceRpcRequest();
+   const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(pending.map(x=>x.call)),signal:AbortSignal.timeout(9000)});
+   if(response.status===429){last=Error(endpoint+" : HTTP 429");await new Promise(resolve=>setTimeout(resolve,350));continue;}
+   if(!response.ok)throw Error(endpoint+" : HTTP "+response.status);
+   const data=await response.json();
    if(!Array.isArray(data))throw Error(endpoint+" : réponse batch invalide");
    const byId=new Map(data.map(item=>[String(item.id),item]));
    const retry=[];
    for(const item of pending){
-    const response=byId.get(String(item.call.id));
-    if(!response||response.error||response.result==null){retry.push(item);continue;}
-    out[item.index]=response.result;
+    const result=byId.get(String(item.call.id));
+    if(!result||result.error||result.result==null){retry.push(item);continue;}
+    out[item.index]=result.result;
    }
    if(retry.length<pending.length)rpcPreferredEndpoint=endpoint;
    pending=retry;
