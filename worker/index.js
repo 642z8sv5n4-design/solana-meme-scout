@@ -32,19 +32,40 @@ const RPC_ENDPOINTS=[
  "https://api.blockvectra.com/v1/solana_mainnet/public",
  "https://public.rpc.solanavibestation.com"
 ];
-let rpcCursor=0;
+let rpcPreferredEndpoint=null;
+async function rpcRequest(endpoint,body){
+ const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
+ if(!r.ok)throw Error("HTTP "+r.status);
+ return await r.json();
+}
 async function rpc(method,params){
  let last="RPC indisponible";
- const start=rpcCursor++%RPC_ENDPOINTS.length;
- for(let i=0;i<RPC_ENDPOINTS.length;i++){
-  const endpoint=RPC_ENDPOINTS[(start+i)%RPC_ENDPOINTS.length];
+ const order=[...(rpcPreferredEndpoint?[rpcPreferredEndpoint]:[]),...RPC_ENDPOINTS.filter(x=>x!==rpcPreferredEndpoint)];
+ for(const endpoint of order){
   try{
-   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(6500)});
-   if(!r.ok)throw Error("HTTP "+r.status);
-   const j=await r.json();if(j.error)throw Error("RPC "+(j.error.code??"")+" "+(j.error.message||"erreur"));
+   const j=await rpcRequest(endpoint,{jsonrpc:"2.0",id:1,method,params});
+   if(j?.error)throw Error("RPC "+(j.error.code??"")+" "+(j.error.message||"erreur"));
    if(!j||!Object.prototype.hasOwnProperty.call(j,"result"))throw Error("Réponse RPC sans résultat");
-   return j.result;
-  }catch(e){last=endpoint+" : "+String(e.message||e)}
+   rpcPreferredEndpoint=endpoint;return j.result;
+  }catch(e){last=endpoint+" : "+String(e.message||e);if(endpoint===rpcPreferredEndpoint)rpcPreferredEndpoint=null}
+ }
+ throw Error(last);
+}
+async function rpcBatch(calls){
+ if(!calls.length)return [];
+ let last="RPC batch indisponible";
+ const order=[...(rpcPreferredEndpoint?[rpcPreferredEndpoint]:[]),...RPC_ENDPOINTS.filter(x=>x!==rpcPreferredEndpoint)];
+ for(const endpoint of order){
+  try{
+   const j=await rpcRequest(endpoint,calls);
+   if(!Array.isArray(j))throw Error("Le fournisseur ne prend pas en charge les lots JSON-RPC");
+   const byId=new Map(j.map(x=>[String(x.id),x]));
+   const out=calls.map(call=>byId.get(String(call.id)));
+   if(out.some(x=>!x))throw Error("Réponse batch incomplète");
+   const failure=out.find(x=>x.error);
+   if(failure)throw Error("RPC "+(failure.error.code??"")+" "+(failure.error.message||"erreur"));
+   rpcPreferredEndpoint=endpoint;return out.map(x=>x.result);
+  }catch(e){last=endpoint+" : "+String(e.message||e);if(endpoint===rpcPreferredEndpoint)rpcPreferredEndpoint=null}
  }
  throw Error(last);
 }
