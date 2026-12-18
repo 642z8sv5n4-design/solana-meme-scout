@@ -248,8 +248,7 @@ async function inspectWallets(targets,mint){
    w.status=reassessed.status;
    w.reason=reassessed.reason+" Adresses liées : "+w.linksToSuspectWallets.join(", ")+".";
   }else if(w.status==="FIABLE"&&(outgoing.length||incoming.length)){
-   w.status="INDÉTERMINÉ";
-   w.reason="Lien de transfert direct observé avec un autre wallet du top détenteurs ; ce lien doit être examiné avant de conclure à la fiabilité.";
+   w.reason+=" Relation de transfert directe observée avec un autre détenteur du top ; ce lien est signalé séparément et ne suffit pas, à lui seul, à rendre le wallet suspect.";
   }
  }
  for(const w of results){
