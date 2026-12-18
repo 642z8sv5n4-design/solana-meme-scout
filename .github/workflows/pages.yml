@@ -32,3 +32,19 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Smoke test live site and DexScreener
+        run: |
+          node --input-type=module <<'NODE'
+          const page = await fetch('https://642z8sv5n4-design.github.io/solana-meme-scout/?smoke=1');
+          if (!page.ok) throw new Error('GitHub Pages HTTP ' + page.status);
+          const html = await page.text();
+          if (!html.includes('id="searchToken"') || !html.includes('latest/dex/search?q=')) throw new Error('Live page is missing the token search interface or corrected API endpoint');
+          console.log('GitHub Pages: HTTP', page.status, '| search interface found');
+          const response = await fetch('https://api.dexscreener.com/latest/dex/search?q=BONK');
+          if (!response.ok) throw new Error('DexScreener search HTTP ' + response.status);
+          const data = await response.json();
+          if (!Array.isArray(data.pairs)) throw new Error('DexScreener response has no pairs array');
+          const solana = data.pairs.filter(p => p.chainId === 'solana' && p.baseToken?.address);
+          if (!solana.length) throw new Error('DexScreener returned no Solana BONK pair');
+          console.log('DexScreener: HTTP', response.status, '|', solana.length, 'Solana pairs');
+          NODE
