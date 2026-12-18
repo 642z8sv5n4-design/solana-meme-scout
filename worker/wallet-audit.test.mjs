@@ -104,3 +104,23 @@ const incomingTx = {
 };
 assert.deepEqual(transactionTokenFlow(incomingTx, "mintA", "ownerA"), { in: true, out: false });
 console.log("PASS détection des transferts SPL sortants/entrants par instructions et mint exact");
+
+
+import { walletIndicatorCoverage } from "./wallet-audit-core.mjs";
+const coverage80 = walletIndicatorCoverage([
+  ...Array.from({ length: 16 }, (_, i) => ({ role: "DÉTENTEUR", historySampled: 3, address: "holder-" + i })),
+  ...Array.from({ length: 4 }, (_, i) => ({ role: "DÉTENTEUR", historySampled: 0, address: "empty-" + i })),
+  { role: "CRÉATEUR", historySampled: 10, address: "creator" },
+  { role: "DÉTENTEUR", technicalAccount: true, historySampled: 0, address: "pool" }
+], 2_500_000);
+assert.equal(coverage80.percent, 80);
+assert.equal(coverage80.meetsTarget, true);
+assert.equal(coverage80.holders, 20);
+const coverageBelow = walletIndicatorCoverage([
+  ...Array.from({ length: 15 }, (_, i) => ({ role: "DÉTENTEUR", historySampled: 3, address: "holder-" + i })),
+  ...Array.from({ length: 5 }, (_, i) => ({ role: "DÉTENTEUR", historySampled: 0, address: "empty-" + i }))
+], 2_500_000);
+assert.equal(coverageBelow.percent, 75);
+assert.equal(coverageBelow.meetsTarget, false);
+assert.equal(walletIndicatorCoverage([{ role: "DÉTENTEUR", historySampled: 3 }], 1_900_000).targetPercent, null);
+console.log("PASS couverture factuelle wallet : seuil 80 % pour tokens >= 2 M$, sans compter créateur ni comptes techniques");
