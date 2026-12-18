@@ -61,7 +61,8 @@ function walletAlertHtml(a){
 }
 
 function renderWalletDashboard(ctx,data){
- const cap=Number(ctx.marketCapUsd);const holderLimit=ctx.marketCapUsd!=null&&ctx.marketCapUsd!==""&&Number.isFinite(cap)&&cap<500000?10:20;\n const holders=(ctx.onchain?.topHolders||[]).slice(0,holderLimit);
+ const cap=Number(ctx.marketCapUsd);const holderLimit=ctx.marketCapUsd!=null&&ctx.marketCapUsd!==""&&Number.isFinite(cap)&&cap<500000?10:20;
+ const holders=(ctx.onchain?.topHolders||[]).slice(0,holderLimit);
  const history=Array.isArray(data.walletHistory)?data.walletHistory:[];
  const byAddress=new Map();
  for(const w of history)for(const k of [w.address,w.holderAccount,w.sourceAddress,w.tokenAccount,...(w.holderAccounts||[])].filter(Boolean))byAddress.set(k,w);
