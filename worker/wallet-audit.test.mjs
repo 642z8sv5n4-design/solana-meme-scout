@@ -106,24 +106,30 @@ assert.deepEqual(transactionTokenFlow(incomingTx, "mintA", "ownerA"), { in: true
 console.log("PASS détection des transferts SPL sortants/entrants par instructions et mint exact");
 
 
-import { walletIndicatorCoverage } from "./wallet-audit-core.mjs";
-const coverage80 = walletIndicatorCoverage([
+import { walletIndicatorCoverage, walletHolderLimit } from "./wallet-audit-core.mjs";
+const coverage50 = walletIndicatorCoverage([
   ...Array.from({ length: 16 }, (_, i) => ({ role: "DÉTENTEUR", historySampled: 3, address: "holder-" + i })),
   ...Array.from({ length: 4 }, (_, i) => ({ role: "DÉTENTEUR", historySampled: 0, address: "empty-" + i })),
   { role: "CRÉATEUR", historySampled: 10, address: "creator" },
   { role: "DÉTENTEUR", technicalAccount: true, historySampled: 0, address: "pool" }
 ], 2_500_000);
-assert.equal(coverage80.percent, 80);
-assert.equal(coverage80.meetsTarget, true);
-assert.equal(coverage80.holders, 20);
+assert.equal(coverage50.percent, 80);
+assert.equal(coverage50.meetsTarget, true);
+assert.equal(coverage50.holders, 20);
 const coverageBelow = walletIndicatorCoverage([
   ...Array.from({ length: 15 }, (_, i) => ({ role: "DÉTENTEUR", historySampled: 3, address: "holder-" + i })),
   ...Array.from({ length: 5 }, (_, i) => ({ role: "DÉTENTEUR", historySampled: 0, address: "empty-" + i }))
 ], 2_500_000);
-assert.equal(coverageBelow.percent, 75);
+assert.equal(coverageBelow.percent, 45);
 assert.equal(coverageBelow.meetsTarget, false);
 assert.equal(walletIndicatorCoverage([{ role: "DÉTENTEUR", historySampled: 3 }], 1_900_000).targetPercent, null);
-console.log("PASS couverture factuelle wallet : seuil 80 % pour tokens >= 2 M$, sans compter créateur ni comptes techniques");
+assert.equal(walletHolderLimit(499_999), 10);
+assert.equal(walletHolderLimit(500_000), 20);
+assert.equal(walletHolderLimit(2_000_000), 20);
+const coverageExactly50 = walletIndicatorCoverage([...Array.from({length:10},(_,i)=>({role:"DÉTENTEUR",historySampled:3,address:"ok"+i})),...Array.from({length:10},(_,i)=>({role:"DÉTENTEUR",historySampled:0,address:"miss"+i}))],2_000_000);
+assert.equal(coverageExactly50.percent,50);
+assert.equal(coverageExactly50.meetsTarget,true);
+console.log("PASS couverture factuelle wallet : seuil 50 % pour tokens >= 2 M$, sans compter créateur ni comptes techniques");
 
 
 const alertRate = walletAlertRate([
