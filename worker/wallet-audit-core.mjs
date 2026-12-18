@@ -177,44 +177,26 @@ export function aggregateHolderAccounts(holders = [], limit = 20) {
     if (!holder || holder.technical || holder.technicalAccount) continue;
     const owner = String(holder.owner || holder.address || "");
     if (!owner) continue;
-    const ata = holder.holderAccount || (holder.owner && holder.address !== holder.owner ? holder.address : null);
+    const accounts = [...new Set([
+      holder.holderAccount,
+      ...(Array.isArray(holder.holderAccounts) ? holder.holderAccounts : []),
+      holder.owner && holder.address !== holder.owner ? holder.address : null
+    ].filter(Boolean).map(String))];
     const current = owners.get(owner);
     if (current) {
       current.pct += Number(holder.pct) || 0;
-      if (ata && !current.holderAccounts.includes(ata)) current.holderAccounts.push(ata);
+      for (const ata of accounts) if (!current.holderAccounts.includes(ata)) current.holderAccounts.push(ata);
+      if (!current.holderAccount && accounts[0]) current.holderAccount = accounts[0];
       if (holder.classificationKnown !== true) current.role = "NON_RÉSOLU";
     } else {
       owners.set(owner, {
         ...holder, role: holder.classificationKnown === true ? "DÉTENTEUR" : "NON_RÉSOLU",
         address: owner, owner, pct: Number(holder.pct) || 0,
-        holderAccount: ata || null, holderAccounts: ata ? [ata] : []
+        holderAccount: accounts[0] || null, holderAccounts: accounts
       });
     }
   }
   return [...owners.values()].sort((a, b) => b.pct - a.pct).slice(0, Math.max(0, Number(limit) || 0));
-}
-
-export function normalizeHeliusHistoryRecord(record = {}) {
-  // getTransactionsForAddress with transactionDetails:"full" returns the
-  // signature inside transaction.signatures[0], not at record.signature.
-  const raw = record?.meta && record?.transaction
-    ? record
-    : record?.transaction?.meta
-      ? record.transaction
-      : record?.rawTransaction || null;
-  const signature = record?.signature
-    || record?.transaction?.signatures?.[0]
-    || record?.transaction?.transaction?.signatures?.[0]
-    || raw?.transaction?.signatures?.[0]
-    || raw?.signatures?.[0]
-    || null;
-  if (!signature) return null;
-  return {
-    signature: String(signature),
-    blockTime: record?.blockTime ?? raw?.blockTime ?? null,
-    err: record?.err ?? raw?.meta?.err ?? null,
-    raw
-  };
 }
 
 export function selectWalletEvidenceSample(signatures = [], transactionsBySignature = new Map(), sampleSize = 5, candidateLimit = 10) {
