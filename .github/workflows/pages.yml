@@ -59,7 +59,7 @@ jobs:
           HELIUS_API_KEY: ${{ secrets.HELIUS_API_KEY }}
         run: |
           node --input-type=module <<'NODE'
-          const qualifiedHolderCoverage = (holders, histories, marketCapUsd = null) => {
+          const qualifiedHolderCoverage = (holders, histories, marketCapUsd = null, rankingComplete = true) => {
             const addresses = [...new Set(holders.filter(h => !h.technical && h.classificationKnown === true).map(h => h.address).filter(Boolean))];
             const byAddress = new Map(histories.map(w => [w.address, w]));
             const identified = addresses.filter(address => Number(byAddress.get(address)?.historySampled || 0) >= 3);
@@ -538,14 +538,14 @@ jobs:
                 method: 'POST', headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
                 signal: AbortSignal.timeout(180000),
                 body: JSON.stringify({ token: token.mint, name: token.name, symbol: token.name, marketCapUsd,
-                  onchain: { creator: report.creator ? { address: report.creator } : null, topHolders: auditHolders }, urls: [] })
+                  onchain: { creator: report.creator ? { address: report.creator } : null, topHolders: auditHolders, holderRankingComplete: hj.rankingComplete === true, holderRankingNote: hj.coverageNote }, urls: [] })
               });
               const aj = await ar.json();
               const histories = Array.isArray(aj.walletHistory) ? aj.walletHistory : [];
               const returned = new Set(histories.map(x => x.address));
               const missing = expected.filter(x => !returned.has(x));
               const sampled = histories.filter(x => Number(x.historySampled || 0) > 0).length;
-              const qualified = qualifiedHolderCoverage(targetHolders, histories, marketCapUsd);
+              const qualified = qualifiedHolderCoverage(targetHolders, histories, marketCapUsd, hj.rankingComplete === true);
               console.log(token.name + ' wallet-history audit:', JSON.stringify({ expected: expected.length, returned: histories.length,
                 missing, sampledWithTransactions: sampled, qualifiedHolderCoverage: qualified, statuses: histories.map(x => x.status) }));
               console.log(token.name + ' per-wallet evidence:', JSON.stringify(histories.map(w => ({
@@ -559,9 +559,10 @@ jobs:
               }))));
               if (!ar.ok || missing.length) throw new Error(token.name + ': missing wallet audit(s): ' + missing.join(', '));
               if (!sampled) throw new Error(token.name + ': RPC returned no transaction history for any audited wallet');
-              console.log(token.name + ' factual wallet history coverage:', JSON.stringify({marketCapUsd, ...qualified, target50Required: marketCapUsd >= 2000000, meets50: marketCapUsd < 2000000 || qualified.percentIdentified >= 50}));
-              if (marketCapUsd >= 2000000 && qualified.percentIdentified < 50) throw new Error(token.name + ': wallet evidence coverage below mandatory 50% for market cap >= $2M (' + qualified.percentIdentified + '%).');
+              console.log(token.name + ' factual wallet history coverage:', JSON.stringify({marketCapUsd, ...qualified, target50Required: marketCapUsd >= 2000000, rankingComplete: qualified.rankingComplete, meets50: marketCapUsd < 2000000 || (qualified.rankingComplete && qualified.percentIdentified >= 50)}));
+              if (marketCapUsd >= 2000000 && qualified.rankingComplete && qualified.percentIdentified < 50) throw new Error(token.name + ': wallet evidence coverage below mandatory 50% for market cap >= $2M (' + qualified.percentIdentified + '%).');
               if (marketCapUsd >= 2000000 && aj.walletCoverage?.percent !== qualified.percentIdentified) throw new Error(token.name + ': Worker wallet coverage does not match independently calculated history coverage.');
+              if (aj.walletCoverage?.rankingComplete !== qualified.rankingComplete || aj.walletCoverage?.meetsTarget !== qualified.meetsTarget) throw new Error(token.name + ': Worker coverage certification does not match holder ranking completeness.');
               const allowedStatuses = new Set(['FIABLE', 'SUSPECT', 'INDÉTERMINÉ']);
               for (const w of histories) {
                 if (!allowedStatuses.has(w.status)) throw new Error(token.name + ': invalid wallet status ' + w.status);
