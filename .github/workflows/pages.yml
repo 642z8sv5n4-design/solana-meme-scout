@@ -66,10 +66,12 @@ jobs:
             const knownCap = marketCapUsd !== null && marketCapUsd !== undefined && marketCapUsd !== '' && Number.isFinite(Number(marketCapUsd));
             const targetHolders = knownCap && Number(marketCapUsd) < 500000 ? 10 : 20;
             const highCap = Number(marketCapUsd) >= 2000000;
+            const completeRanking = rankingComplete === true;
             return { individualHolders: addresses.length, identified: identified.length, indeterminateOrMissing: Math.max(0, targetHolders - identified.length),
               targetHolders, percentIdentified: targetHolders ? Math.round(identified.length / targetHolders * 100) : 0,
               actualPercentIdentified: addresses.length ? Math.round(identified.length / addresses.length * 100) : 0,
-              target50Required: highCap, meetsTarget: highCap ? identified.length >= 10 : null, minimumTransactions: 3 };
+              rankingComplete: completeRanking, target50Required: highCap,
+              meetsTarget: highCap ? completeRanking && identified.length >= 10 : null, minimumTransactions: 3 };
           };
           const page = await fetch('https://642z8sv5n4-design.github.io/solana-meme-scout/?smoke=1');
           if (!page.ok) throw new Error('GitHub Pages HTTP ' + page.status);
