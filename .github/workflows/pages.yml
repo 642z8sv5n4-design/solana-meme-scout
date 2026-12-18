@@ -492,7 +492,8 @@ jobs:
             { name: 'USDC', mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', full: false },
             { name: 'PYUSD (Token-2022)', mint: '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo', full: true },
             { name: 'JUP', mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', full: true },
-            { name: 'WIF', mint: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm', full: false }
+            { name: 'WIF', mint: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm', full: false },
+            { name: 'DEPCAT (small cap)', mint: 'B4v7fATuSdtNsJximsbLXZ5wMenSvujfED71xe5ZxrPk', full: true }
           ];
           let tokenClassificationTests = 0;
           let tokenFullAuditTests = 0;
@@ -534,7 +535,8 @@ jobs:
               individual: cj.classifications.filter(x => x.nature === 'WALLET SOLANA NATIF (SYSTEM PROGRAM)').length,
               unresolved: cj.classifications.filter(x => !x.technical && x.nature !== 'WALLET SOLANA NATIF (SYSTEM PROGRAM)').length }));
             if (token.full) {
-              const targetHolders = auditHolders.filter(x => !x.technical && x.address !== report.creator).slice(0, 20);
+              const holderLimit = Number(marketCapUsd) < 500000 ? 10 : 20;
+              const targetHolders = auditHolders.filter(x => !x.technical && x.address !== report.creator).slice(0, holderLimit);
               const expected = [...new Set([...(report.creator ? [report.creator] : []), ...targetHolders.map(x => x.address)].filter(Boolean))];
               const marketResponse = await fetch('https://api.dexscreener.com/latest/dex/tokens/' + token.mint);
               const marketData = marketResponse.ok ? await marketResponse.json() : {};
