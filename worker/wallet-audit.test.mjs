@@ -149,6 +149,12 @@ const coverageBelow = walletIndicatorCoverage([
 assert.equal(coverageBelow.percent, 45);
 assert.equal(coverageBelow.meetsTarget, false);
 assert.equal(walletIndicatorCoverage([{ role: "DÉTENTEUR", historySampled: 3 }], 1_900_000).targetPercent, null);
+const coverageLowCapShort = walletIndicatorCoverage([{ role: "DÉTENTEUR", historySampled: 3 }], 400_000);
+assert.equal(coverageLowCapShort.targetHolders, 10);
+assert.equal(coverageLowCapShort.percent, 10);
+const coverageMidCapShort = walletIndicatorCoverage([{ role: "DÉTENTEUR", historySampled: 3 }], 1_900_000);
+assert.equal(coverageMidCapShort.targetHolders, 20);
+assert.equal(coverageMidCapShort.percent, 5);
 assert.equal(walletHolderLimit(499_999), 10);
 assert.equal(walletHolderLimit(500_000), 20);
 assert.equal(walletHolderLimit(null), 20);
