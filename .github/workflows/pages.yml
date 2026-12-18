@@ -69,7 +69,7 @@ jobs:
               const health = await fetch(candidate + '/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io' }, signal: AbortSignal.timeout(5000) });
               const healthData = await health.json();
               console.log('Worker health candidate:', candidate, health.status, JSON.stringify(healthData));
-              if (health.ok && ['meme-scout-20261218-4', 'meme-scout-20261218-5'].includes(healthData.version)) { workerBase = candidate; workerVersion = healthData.version; break; }
+              if (health.ok && ['meme-scout-20261218-6'].includes(healthData.version)) { workerBase = candidate; workerVersion = healthData.version; break; }
             } catch (e) { console.log('Worker candidate unavailable:', candidate, String(e)); }
           }
           if (!workerBase) throw new Error('Neither known Worker URL serves the tested source version');
@@ -80,7 +80,7 @@ jobs:
           const allowed = worker.headers.get('access-control-allow-origin');
           if (worker.status !== 200 || allowed !== 'https://642z8sv5n4-design.github.io') throw new Error('Cloudflare Worker CORS/preflight failed: HTTP ' + worker.status + ', origin=' + allowed);
           console.log('Cloudflare Worker: CORS preflight passed');
-          if (workerVersion === 'meme-scout-20261218-5') {
+          if (workerVersion === 'meme-scout-20261218-6') {
           const knownPool = 'ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ';
           const poolCheckResponse = await fetch(workerBase + '/classify-holders', {
             method: 'POST',
@@ -103,7 +103,7 @@ jobs:
               method: 'POST',
               headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
               signal: AbortSignal.timeout(12000),
-              body: JSON.stringify({ holders: top.map(h => ({ address: h.owner || h.address, owner: h.owner || '', holderAccount: h.address, pct: h.pct })) })
+              body: JSON.stringify({ mint: depcatMint, holders: top.map(h => ({ address: h.owner || h.address, owner: h.owner || '', holderAccount: h.address, pct: h.pct })) })
             });
             const classified = await classifiedResponse.json();
             if (!classifiedResponse.ok || !Array.isArray(classified.classifications)) throw new Error('DEPCAT holder classification endpoint failed');
