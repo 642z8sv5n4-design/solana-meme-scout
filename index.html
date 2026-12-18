@@ -233,7 +233,8 @@ async function analyse(){
     owners.set(owner,{...h,address:owner,owner,pct:Number(h.pct)||0,holderAccount:accounts[0]||null,holderAccounts:accounts});
    }
   }
-  const allIndividualHolders=[...owners.values()].sort((a,b)=>b.pct-a.pct);
+  const creatorAddressForHolders=String(rug?.creator||rug?.creatorAddress||rug?.token?.creator||"");
+  const allIndividualHolders=[...owners.values()].filter(h=>String(h.owner||h.address||"")!==creatorAddressForHolders).sort((a,b)=>b.pct-a.pct);
   const capValue=Number(mc);const holderLimit=mc!=null&&mc!==""&&Number.isFinite(capValue)&&capValue<500000?10:20;
   const rankedIndividualHolders=allIndividualHolders.slice(0,holderLimit);
   holderInfo=[...rankedIndividualHolders,...technicalHolders];
