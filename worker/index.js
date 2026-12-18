@@ -1,5 +1,5 @@
 // Wallet audit: transaction-based FIABLE / SUSPECT / INDÉTERMINÉ verdicts.
-import { assessWalletBehavior } from "./wallet-audit-core.mjs";
+import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks } from "./wallet-audit-core.mjs";
 const ORIGIN="https://642z8sv5n4-design.github.io";
 const cors=o=>({"Access-Control-Allow-Origin":o===ORIGIN?ORIGIN:"null","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type","Vary":"Origin"});
 const reply=(d,s=200,o=ORIGIN)=>new Response(JSON.stringify(d),{status:s,headers:{...cors(o),"Content-Type":"application/json; charset=utf-8"}});
@@ -139,10 +139,7 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
  // A SPL holder may have its activity on the token account, not the owner address.
  // Query both addresses so an empty owner history is not mistaken for inactivity.
  const walletAddresses=[...new Set(prepared.filter(x=>!x.technical).map(x=>x.walletAddress).filter(Boolean))];
- const historyAddresses=[...new Set(prepared.filter(x=>!x.technical).flatMap(x=>{
-  const tokenAccountAddress=x.holderAccount||(x.tokenAccount?x.address:null);
-  return [x.walletAddress,tokenAccountAddress].filter((address,i,all)=>address&&all.indexOf(address)===i);
- }).filter(Boolean))];
+ const historyAddresses=walletHistoryAddresses(prepared);
  const signatureMap=new Map();let signatureError=null;
  for(let i=0;i<historyAddresses.length;i+=10){
   const chunk=historyAddresses.slice(i,i+10);
@@ -167,10 +164,7 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
  }
  const transactionRequests=[],transactionIds=new Map();
  for(const x of prepared.filter(x=>!x.technical)){
-  const tokenAccountAddress=x.holderAccount||(x.tokenAccount?x.address:null);
-  const mergedSignatures=[...(signatureMap.get(x.walletAddress)||[]),...(tokenAccountAddress&&tokenAccountAddress!==x.walletAddress?(signatureMap.get(tokenAccountAddress)||[]):[])];
-  const list=[...new Map(mergedSignatures.map(sig=>[sig.signature,sig])).values()]
-   .sort((a,b)=>(Number(b.blockTime)||0)-(Number(a.blockTime)||0));
+  const list=mergeWalletSignatures(x,signatureMap);
   for(const sig of list.slice(0,20)){
    if(!transactionIds.has(sig.signature)){
     const id="tx-"+transactionRequests.length;
@@ -220,10 +214,7 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
   const {initialAccount,account,systemProgram,...safeX}=x;
   if(x.systemProgram)return {...safeX,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:"PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Adresse du System Program Solana : compte technique, pas un wallet individuel."};
   if(x.technical)return {...safeX,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:x.executable?"PROGRAMME":"COMPTE_GÉRÉ_PAR_PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Compte détenu ou exécuté par un programme Solana ; exclu du classement des wallets individuels."};
-  const tokenAccountAddress=x.holderAccount||(x.tokenAccount?x.address:null);
-  const mergedSignatures=[...(signatureMap.get(x.walletAddress)||[]),...(tokenAccountAddress&&tokenAccountAddress!==x.walletAddress?(signatureMap.get(tokenAccountAddress)||[]):[])];
-  const list=[...new Map(mergedSignatures.map(sig=>[sig.signature,sig])).values()]
-   .sort((a,b)=>(Number(b.blockTime)||0)-(Number(a.blockTime)||0));
+  const list=mergeWalletSignatures(x,signatureMap);
   const sample=list.slice(0,20);
   const txs=sample.map(sig=>transactionMap.get(transactionIds.get(sig.signature))||null);
   let tokenIn=0,tokenOut=0,solIn=0,solOut=0,failed=0;const counterparties={},programs={},directTransfers=[];
@@ -274,15 +265,11 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
   const linked=(w.directTransfers||[]).filter(t=>audited.has(t.counterparty)&&t.counterparty!==w.address);
   const outgoing=linked.filter(t=>t.direction==="SORTANT");
   const incoming=linked.filter(t=>t.direction==="ENTRANT");
-  const linkedSuspect=outgoing.filter(t=>statusByAddress.get(t.counterparty)==="SUSPECT");
-  const suspectTransferCounts={};
-  for(const t of linkedSuspect)suspectTransferCounts[t.counterparty]=(suspectTransferCounts[t.counterparty]||0)+1;
-  const repeatedSuspectLinks=Object.entries(suspectTransferCounts).filter(([,count])=>count>=2).map(([address])=>address);
   w.linksToOtherAuditedWallets=[...new Set(linked.map(t=>t.counterparty))];
   w.transfersToOtherAuditedWallets=outgoing.length;
   w.transfersFromOtherAuditedWallets=incoming.length;
   // One incoming transfer from a suspect wallet is not enough to accuse the recipient.
-  w.linksToSuspectWallets=w.historySampled>=3?repeatedSuspectLinks:[];
+  w.linksToSuspectWallets=repeatedSuspectOutgoingLinks(linked,statusByAddress,w.historySampled);
   if(w.linksToSuspectWallets.length){
    const reassessed=assessWalletBehavior({usableTransactions:w.historySampled,failedTransactions:w.failedTransactionsInSample,tokenOutflows:w.tokenOutflowsInSample,solIn:w.solInInSample,solOut:w.solOutInSample,repeatedOutgoingCounterparty:w.repeatedOutgoingCounterparty,linkedToSuspectWallet:true});
    w.status=reassessed.status;
@@ -337,7 +324,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-32",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-33",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   const probeList=[...RPC_ENDPOINTS.map(endpoint=>({endpoint,label:endpoint})),...(heliusEndpoint?[{endpoint:heliusEndpoint,label:"Helius (clé configurée)"}]:[])];
@@ -363,7 +350,7 @@ export default{async fetch(req,env){
    return {endpoint:provider.label,ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error};
   }));
   const ok=probes.some(x=>x.batchSupported);
-  return reply({ok,version:"meme-scout-20261218-32",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
+  return reply({ok,version:"meme-scout-20261218-33",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
  }
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
