@@ -139,9 +139,10 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
  // A SPL holder may have its activity on the token account, not the owner address.
  // Query both addresses so an empty owner history is not mistaken for inactivity.
  const walletAddresses=[...new Set(prepared.filter(x=>!x.technical).map(x=>x.walletAddress).filter(Boolean))];
- const historyAddresses=[...new Set(prepared.filter(x=>!x.technical).flatMap(x=>
-  x.tokenAccount&&x.address!==x.walletAddress?[x.walletAddress,x.address]:[x.walletAddress]
- ).filter(Boolean))];
+ const historyAddresses=[...new Set(prepared.filter(x=>!x.technical).flatMap(x=>{
+  const tokenAccountAddress=x.holderAccount||(x.tokenAccount?x.address:null);
+  return [x.walletAddress,tokenAccountAddress].filter((address,i,all)=>address&&all.indexOf(address)===i);
+ }).filter(Boolean))];
  const signatureMap=new Map();let signatureError=null;
  for(let i=0;i<historyAddresses.length;i+=10){
   const chunk=historyAddresses.slice(i,i+10);
@@ -166,7 +167,8 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
  }
  const transactionRequests=[],transactionIds=new Map();
  for(const x of prepared.filter(x=>!x.technical)){
-  const mergedSignatures=[...(signatureMap.get(x.walletAddress)||[]),...(x.tokenAccount?(signatureMap.get(x.address)||[]):[])];
+  const tokenAccountAddress=x.holderAccount||(x.tokenAccount?x.address:null);
+  const mergedSignatures=[...(signatureMap.get(x.walletAddress)||[]),...(tokenAccountAddress&&tokenAccountAddress!==x.walletAddress?(signatureMap.get(tokenAccountAddress)||[]):[])];
   const list=[...new Map(mergedSignatures.map(sig=>[sig.signature,sig])).values()]
    .sort((a,b)=>(Number(b.blockTime)||0)-(Number(a.blockTime)||0));
   for(const sig of list.slice(0,20)){
@@ -218,7 +220,8 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
   const {initialAccount,account,systemProgram,...safeX}=x;
   if(x.systemProgram)return {...safeX,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:"PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Adresse du System Program Solana : compte technique, pas un wallet individuel."};
   if(x.technical)return {...safeX,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:x.executable?"PROGRAMME":"COMPTE_GÉRÉ_PAR_PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Compte détenu ou exécuté par un programme Solana ; exclu du classement des wallets individuels."};
-  const mergedSignatures=[...(signatureMap.get(x.walletAddress)||[]),...(x.tokenAccount?(signatureMap.get(x.address)||[]):[])];
+  const tokenAccountAddress=x.holderAccount||(x.tokenAccount?x.address:null);
+  const mergedSignatures=[...(signatureMap.get(x.walletAddress)||[]),...(tokenAccountAddress&&tokenAccountAddress!==x.walletAddress?(signatureMap.get(tokenAccountAddress)||[]):[])];
   const list=[...new Map(mergedSignatures.map(sig=>[sig.signature,sig])).values()]
    .sort((a,b)=>(Number(b.blockTime)||0)-(Number(a.blockTime)||0));
   const sample=list.slice(0,20);
@@ -334,7 +337,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-30",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-31",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   const probeList=[...RPC_ENDPOINTS.map(endpoint=>({endpoint,label:endpoint})),...(heliusEndpoint?[{endpoint:heliusEndpoint,label:"Helius (clé configurée)"}]:[])];
