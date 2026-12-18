@@ -299,6 +299,7 @@ jobs:
           const rpcHealth = await rpcHealthResponse.json();
           console.log('Worker RPC provider health:', JSON.stringify(rpcHealth.probes || []));
           if (!rpcHealthResponse.ok || !rpcHealth.ok || !rpcHealth.probes?.some(p => p.batchSupported)) throw new Error('No Solana RPC provider with JSON-RPC batch support is reachable from Cloudflare Worker');
+          if (rpcHealth.heliusConfigured && !rpcHealth.probes?.some(p => p.endpoint === 'Helius (clé configurée)' && p.ok)) throw new Error('Helius is configured in Cloudflare but its single/batch RPC health probe failed');
           const worker = await fetch(workerBase, {
             method: 'OPTIONS',
             headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Access-Control-Request-Method': 'POST' }
