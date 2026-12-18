@@ -29,10 +29,13 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: .
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Smoke test live site and DexScreener
         run: |
           node --input-type=module <<'NODE'
@@ -112,7 +115,18 @@ jobs:
             console.log('DEPCAT holder classification:', JSON.stringify(classified.classifications.map(h => ({ address: h.address, pct: h.pct, technical: h.technical, nature: h.nature, reason: h.classificationReason }))).slice(0, 3000));
             const poolCandidates = classified.classifications.filter(h => h.technical);
             console.log('DEPCAT verified program-owned/technical accounts:', poolCandidates.length);
-            const auditAddresses = [...new Set(top.map(h => h.owner || h.address).filter(Boolean))];
+            const classificationByAddress = new Map(classified.classifications.map(h => [h.address, h]));
+            const auditHolders = top.map(h => {
+              const address = h.owner || h.address;
+              const c = classificationByAddress.get(address);
+              return { address, owner: h.owner || '', holderAccount: h.address, pct: h.pct,
+                technical: !!c?.technical, classificationKnown: !!c?.technical || c?.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)',
+                nature: c?.nature || 'À VÉRIFIER', classificationReason: c?.classificationReason || '' };
+            });
+            const auditAddresses = [...new Set([
+              ...(depcat.creator ? [depcat.creator] : []),
+              ...auditHolders.filter(h => !h.technical).map(h => h.address)
+            ].filter(Boolean))];
             const fullAuditResponse = await fetch(workerBase, {
               method: 'POST',
               headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
@@ -120,7 +134,7 @@ jobs:
               body: JSON.stringify({
                 token: depcatMint, name: depcat.tokenMeta?.name || 'DEPCAT', symbol: depcat.tokenMeta?.symbol || 'DEPCAT',
                 onchain: { creator: depcat.creator ? { address: depcat.creator, explorerUrl: 'https://solscan.io/account/' + depcat.creator } : null,
-                  topHolders: top.map(h => ({ address: h.owner || h.address, owner: h.owner || '', holderAccount: h.address, pct: h.pct })) },
+                  topHolders: auditHolders },
                 urls: []
               })
             });
