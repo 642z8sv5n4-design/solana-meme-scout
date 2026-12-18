@@ -173,10 +173,10 @@ async function analyse(){
   let rpcHolderFallback=null;
   if(!pairs.length&&!rug){
    try{
-    const hr=await fetch("https://solana-meme-scout-642.jrjnzd55c4.workers.dev/top-holders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mint:address}),signal:AbortSignal.timeout(30000)});
+    const hr=await fetch("https://solana-meme-scout-642.jrjnzd55c4.workers.dev/top-holders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mint:address}),signal:AbortSignal.timeout(120000)});
     if(hr.ok){const hj=await hr.json();if(Array.isArray(hj.topHolders)&&hj.topHolders.length)rpcHolderFallback=hj;}
    }catch(e){}
-   if(!rpcHolderFallback?.length){const de=dx.status==="rejected"?(dx.reason?.message||"échec DexScreener"):"aucune paire trouvée";const re=rc.status==="rejected"?(rc.reason?.message||"échec RugCheck"):"rapport vide";throw Error("Aucune donnée reçue. Marché : "+de+". Sécurité : "+re+". RPC détenteurs indisponible. Vérifie le Mint Solana ou réessaie.");}
+   if(!rpcHolderFallback?.topHolders?.length){const de=dx.status==="rejected"?(dx.reason?.message||"échec DexScreener"):"aucune paire trouvée";const re=rc.status==="rejected"?(rc.reason?.message||"échec RugCheck"):"rapport vide";throw Error("Aucune donnée reçue. Marché : "+de+". Sécurité : "+re+". RPC détenteurs indisponible. Vérifie le Mint Solana ou réessaie.");}
   }
   pairs.sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0));const p=pairs[0]||{},t=p.baseToken||rug?.tokenMeta||{};
   const liq=p.liquidity?.usd??null,vol=p.volume?.h24??null,tx=p.txns?.h24,mc=p.marketCap??null,fdv=p.fdv??null,change=p.priceChange?.h24??null;
