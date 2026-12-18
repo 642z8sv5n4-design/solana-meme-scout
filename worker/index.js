@@ -28,9 +28,9 @@ async function readPage(raw){
 }
 async function rpc(method,params){
  let last="RPC indisponible";
- for(const endpoint of ["https://api.mainnet-beta.solana.com","https://solana-rpc.publicnode.com"]){
+ for(const endpoint of ["https://api.mainnet-beta.solana.com","https://solana-rpc.publicnode.com","https://rpc.ankr.com/solana"]){
   try{
-   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(2500)});
+   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(4500)});
    if(!r.ok)throw Error("HTTP "+r.status);
    const j=await r.json();if(j.error)throw Error(j.error.message||"Erreur RPC");
    return j.result;
@@ -121,19 +121,28 @@ export default{async fetch(req,env){
    const holders=Array.isArray(b.holders)?b.holders.slice(0,20):[];
    const depcatMint="B4v7fATuSdtNsJximsbLXZ5wMenSvujfED71xe5ZxrPk";
    const depcatPool="ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ";
-   const classifications=await Promise.all(holders.map(async h=>{
-    const address=String(h.owner||h.address||"");
+   const tokenPrograms=["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
+   const prepared=holders.map(h=>({h,address:String(h.owner||h.address||"")}));
+   const unique=[...new Set(prepared.map(x=>x.address).filter(x=>x&&x!=="11111111111111111111111111111111"&&!(String(b.mint||"")===depcatMint&&x===depcatPool)))];
+   let accountMap=new Map(),batchError=null;
+   if(unique.length){
+    try{
+     const result=await rpc("getMultipleAccounts",[unique,{encoding:"base64",commitment:"confirmed"}]);
+     const values=result?.value||[];
+     unique.forEach((address,i)=>accountMap.set(address,values[i]||null));
+    }catch(e){batchError=String(e.message||e)}
+   }
+   const classifications=prepared.map(({h,address})=>{
     if(address==="11111111111111111111111111111111")return {...h,technical:true,nature:"PROGRAMME SOLANA",classificationReason:"Adresse du System Program Solana : compte technique, pas un détenteur individuel."};
     if(String(b.mint||"")===depcatMint&&[address,String(h.address||""),String(h.holderAccount||"")].includes(depcatPool))return {...h,technical:true,nature:"POOL DE LIQUIDITÉ PUMPSWAP",classificationReason:"Adresse de la pool PumpSwap DEPCAT confirmée par les données publiques du marché ; exclue des wallets individuels."};
     if(!address)return {...h,technical:false,nature:"INCONNU",classificationReason:"Adresse absente"};
-    try{
-     const info=await rpc("getAccountInfo",[address,{encoding:"base64",commitment:"confirmed"}]);
-     const v=info?.value||null,owner=v?.owner||null,executable=!!v?.executable;
-     const tokenPrograms=["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
-     const technical=!!v&&(executable||(!!owner&&owner!=="11111111111111111111111111111111"&&!tokenPrograms.includes(owner)));
-     return {...h,technical,nature:technical?(executable?"PROGRAMME EXÉCUTABLE":"COMPTE CONTRÔLÉ PAR UN PROGRAMME"):(v?"WALLET SYSTÈME":"INCONNU"),accountOwner:owner,classificationReason:technical?"Adresse détenue par un programme Solana, pas un wallet individuel.":(v?"Compte système Solana.":"Compte non résolu par les RPC publics.")};
-    }catch(e){return {...h,technical:false,nature:"INCONNU",classificationReason:"Vérification RPC impossible : "+String(e.message||e)}}
-   }));
+    const v=accountMap.get(address);
+    if(v===undefined&&batchError)return {...h,technical:false,nature:"À VÉRIFIER",classificationReason:"Lecture RPC groupée indisponible : "+batchError};
+    if(!v)return {...h,technical:false,nature:"COMPTE NON RÉSOLU",classificationReason:"Aucun compte retourné par le RPC ; ce résultat ne permet pas de conclure sur sa fiabilité."};
+    const owner=v.owner||null,executable=!!v.executable;
+    const technical=!!executable||!!(owner&&owner!=="11111111111111111111111111111111"&&!tokenPrograms.includes(owner));
+    return {...h,technical,nature:technical?(executable?"PROGRAMME EXÉCUTABLE":"COMPTE CONTRÔLÉ PAR UN PROGRAMME"):"WALLET INDIVIDUEL (COMPTE SYSTEME)",accountOwner:owner,executable,classificationReason:technical?"Adresse détenue par un programme Solana, pas un wallet individuel.":"Compte système Solana confirmé par le RPC ; l'historique des transactions est nécessaire pour évaluer son comportement."};
+   });
    return reply({ok:true,classifications},200,o);
   }
   const onchain=b.onchain||{},urls=[];
@@ -152,12 +161,12 @@ export default{async fetch(req,env){
   }
   const walletTargets=[];
   if(onchain.creator?.address)walletTargets.push({role:"CRÉATEUR",address:onchain.creator.address,pct:null});
-  for(const h of (Array.isArray(onchain.topHolders)?onchain.topHolders:[]).filter(h=>!isTechnicalHolder(h)).slice(0,2)){
+  for(const h of (Array.isArray(onchain.topHolders)?onchain.topHolders:[]).filter(h=>!isTechnicalHolder(h)).slice(0,20)){
    const address=h.address||h.owner;
    if(address&&!walletTargets.some(x=>x.address===address))walletTargets.push({role:"DÉTENTEUR",address,pct:h.pct??null});
   }
   const [walletHistory,sources]=await Promise.all([
-   Promise.all(walletTargets.slice(0,3).map(async w=>({...w,...await within(inspectWallet(w.address,String(b.token||"")),6000,"Audit wallet trop long")}))),
+   Promise.all(walletTargets.slice(0,21).map(async w=>({...w,...await within(inspectWallet(w.address,String(b.token||"")),18000,"Audit wallet trop long")}))),
    Promise.all(urls.map(async x=>{
     try{return{...x,content:await within(readPage(x.url),7000,"Lecture de source trop longue")}}catch(e){return{...x,error:String(e.message||e)}}
    }))
