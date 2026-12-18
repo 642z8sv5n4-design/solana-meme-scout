@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks } from "./wallet-audit-core.mjs";
+import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks, transactionTokenFlow } from "./wallet-audit-core.mjs";
 const cases = [
   ["historique propre de 5 transactions", { usableTransactions: 5 }, "FIABLE"],
   ["historique insuffisant", { usableTransactions: 4 }, "INDÉTERMINÉ"],
@@ -53,3 +53,27 @@ assert.deepEqual(repeatedSuspectOutgoingLinks([
 console.log("PASS lien suspect : deux sorties répétées + historique exploitable requis");
 
 console.log("Tous les tests unitaires de comportement wallet sont réussis :", cases.length + 3);
+
+const transferTx = {
+  transaction: { message: { accountKeys: ["ownerA", "ataA", "ataB"], instructions: [
+    { programId: "Tokenkeg", parsed: { type: "transferChecked", info: {
+      source: "ataA", destination: "ataB", authority: "ownerA", mint: "mintA", tokenAmount: { uiAmountString: "25" }
+    } } }
+  ] } },
+  meta: {
+    preTokenBalances: [{ accountIndex: 1, mint: "mintA", owner: "ownerA", uiTokenAmount: { uiAmountString: "100" } }],
+    postTokenBalances: [{ accountIndex: 1, mint: "mintA", owner: "ownerA", uiTokenAmount: { uiAmountString: "75" } }]
+  }
+};
+assert.deepEqual(transactionTokenFlow(transferTx, "mintA", "ownerA"), { in: false, out: true });
+assert.deepEqual(transactionTokenFlow(transferTx, "mintB", "ownerA"), { in: false, out: false });
+const incomingTx = {
+  transaction: { message: { accountKeys: ["ownerA", "ataA", "ataB"], instructions: [
+    { parsed: { type: "transfer", info: { source: "ataB", destination: "ataA", authority: "ownerB", mint: "mintA" } } }
+  ] } },
+  meta: { preTokenBalances: [], postTokenBalances: [
+    { accountIndex: 1, mint: "mintA", owner: "ownerA", uiTokenAmount: { uiAmountString: "5" } }
+  ] }
+};
+assert.deepEqual(transactionTokenFlow(incomingTx, "mintA", "ownerA"), { in: true, out: false });
+console.log("PASS détection des transferts SPL sortants/entrants par instructions et mint exact");
