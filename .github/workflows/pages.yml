@@ -85,6 +85,9 @@ jobs:
           }
           console.log('RugCheck tokens with at least 10 top holders:', rugcheckHolderTokens, '/4');
           const rpcCandidates = [
+            'https://moltnode.ag/solana',
+            'https://public-solana-mainnet.rpcnode.dev',
+            'https://solana-mainnet.gateway.tatum.io',
             'https://solana-rpc.publicnode.com',
             'https://api.mainnet-beta.solana.com',
             'https://api.mainnet.solana.com'
