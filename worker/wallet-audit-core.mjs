@@ -16,14 +16,18 @@ export function assessWalletBehavior(input = {}) {
   const retrievalCompleteness = attempted ? usable / attempted : 0;
   const evidenceDepth = Math.min(1, usable / 5);
   const confidencePct = Math.round(100 * evidenceDepth * retrievalCompleteness * (usable >= 5 ? 0.95 : 0.7));
-  if (signals.length && usable >= 3) return {
+  // A large aggregate SOL outflow alone can be a legitimate payment or withdrawal.
+  // Only repeated token exits or a repeated link to an already-suspect wallet
+  // constitute sufficiently supported suspicious behavior on their own.
+  const supportedSuspiciousBehavior = tokenOut >= 2 || linkedToSuspect;
+  if (supportedSuspiciousBehavior && usable >= 3) return {
     status: "SUSPECT",
     reliabilityScore: Math.max(5, Math.min(49, 45 - signals.length * 10)),
     confidencePct,
     scoreMeaning: "Score heuristique de comportement observé, pas une probabilité de fraude.",
     reason: "Signal(s) transactionnel(s) à risque observé(s) : " + signals.join(" ; ") + "."
   };
-  if (usable >= 5 && failed === 0 && unavailable === 0 && tokenOut <= 1 && !repeatedTransfers) return {
+  if (usable >= 5 && failed === 0 && unavailable === 0 && tokenOut <= 1 && !repeatedTransfers && !abnormalSolOut) return {
     status: "FIABLE",
     reliabilityScore: Math.min(95, 70 + Math.max(0, usable - 5) * 2),
     confidencePct,
@@ -36,6 +40,7 @@ export function assessWalletBehavior(input = {}) {
   if (failed) missing.push(failed + " transaction(s) échouée(s)");
   if (unavailable) missing.push(unavailable + " transaction(s) non récupérée(s) : historique incomplet");
   if (tokenOut === 1) missing.push("une sortie du token observée, contexte insuffisant");
+  if (abnormalSolOut) missing.push("sortie SOL importante isolée : signal à vérifier, insuffisant seul pour conclure SUSPECT ou FIABLE");
   if (repeatedTransfers) missing.push("transferts sortants répétés vers la même adresse, contrepartie non qualifiée : signal à vérifier mais insuffisant seul pour conclure SUSPECT");
   return {
     status: "INDÉTERMINÉ",
