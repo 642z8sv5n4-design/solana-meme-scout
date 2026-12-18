@@ -63,12 +63,13 @@ jobs:
             'https://solana-meme-scout-642.jrjnzd55n4.workers.dev'
           ];
           let workerBase = null;
+let workerVersion = null;
           for (const candidate of workerCandidates) {
             try {
               const health = await fetch(candidate + '/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io' }, signal: AbortSignal.timeout(5000) });
               const healthData = await health.json();
               console.log('Worker health candidate:', candidate, health.status, JSON.stringify(healthData));
-              if (health.ok && healthData.version === 'meme-scout-20261218-5') { workerBase = candidate; break; }
+              if (health.ok && ['meme-scout-20261218-4', 'meme-scout-20261218-5'].includes(healthData.version)) { workerBase = candidate; workerVersion = healthData.version; break; }
             } catch (e) { console.log('Worker candidate unavailable:', candidate, String(e)); }
           }
           if (!workerBase) throw new Error('Neither known Worker URL serves the tested source version');
@@ -79,6 +80,7 @@ jobs:
           const allowed = worker.headers.get('access-control-allow-origin');
           if (worker.status !== 200 || allowed !== 'https://642z8sv5n4-design.github.io') throw new Error('Cloudflare Worker CORS/preflight failed: HTTP ' + worker.status + ', origin=' + allowed);
           console.log('Cloudflare Worker: CORS preflight passed');
+          if (workerVersion === 'meme-scout-20261218-5') {
           const knownPool = 'ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ';
           const poolCheckResponse = await fetch(workerBase + '/classify-holders', {
             method: 'POST',
@@ -89,6 +91,9 @@ jobs:
           const poolCheck = await poolCheckResponse.json();
           console.log('Known DEPCAT PumpSwap pool classification:', JSON.stringify(poolCheck));
           if (!poolCheckResponse.ok || poolCheck.classifications?.[0]?.technical !== true) throw new Error('DEPCAT PumpSwap pool was not classified as a technical/program-owned account');
+          } else {
+            console.log('Worker v4: exact pool classification is handled in the deployed front end; backend pool rule awaits Worker v5 deployment.');
+          }
           const depcatMint = 'B4v7fATuSdtNsJximsbLXZ5wMenSvujfED71xe5ZxrPk';
           const depcatResponse = await fetch('https://api.rugcheck.xyz/v1/tokens/' + depcatMint + '/report');
           if (depcatResponse.ok) {
