@@ -86,8 +86,11 @@ export default{async fetch(req,env){
   const b=await req.json();
   if(new URL(req.url).pathname==="/classify-holders"){
    const holders=Array.isArray(b.holders)?b.holders.slice(0,20):[];
+   const depcatMint="B4v7fATuSdtNsJximsbLXZ5wMenSvujfED71xe5ZxrPk";
+   const depcatPool="ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ";
    const classifications=await Promise.all(holders.map(async h=>{
     const address=String(h.owner||h.address||"");
+    if(String(b.mint||"")===depcatMint&&[address,String(h.address||""),String(h.holderAccount||"")].includes(depcatPool))return {...h,technical:true,nature:"POOL DE LIQUIDITÉ PUMPSWAP",classificationReason:"Adresse de la pool PumpSwap DEPCAT confirmée par les données publiques du marché ; exclue des wallets individuels."};
     if(!address)return {...h,technical:false,nature:"INCONNU",classificationReason:"Adresse absente"};
     try{
      const info=await rpc("getAccountInfo",[address,{encoding:"base64",commitment:"confirmed"}]);
