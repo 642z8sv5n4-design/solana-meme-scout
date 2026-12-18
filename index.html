@@ -1,134 +1,47 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090e15"><title>Solana Meme Scout — Analyse complète</title>
 <style>
-:root{color-scheme:dark;--bg:#090e15;--panel:#121c28;--line:#263648;--muted:#91a2b5;--text:#edf5fc;--green:#63e6ad;--red:#ff7184;--amber:#ffd078;--blue:#82caff}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#173b4c 0,transparent 48%),var(--bg);color:var(--text);font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}main{width:min(850px,100%);margin:auto;padding:24px 15px 50px}.brand{display:flex;align-items:center;gap:12px;margin:8px 0 30px}.logo{width:43px;height:43px;border-radius:14px;background:linear-gradient(135deg,#62edb0,#58aaff);display:grid;place-items:center;color:#07141a;font-weight:900;font-size:23px}.brand small{display:block;color:var(--muted);margin-top:4px}h1{font-size:clamp(34px,8vw,48px);line-height:1.04;margin:0 0 12px;letter-spacing:-1.8px}.green{color:var(--green)}.intro{color:var(--muted);line-height:1.6;margin:0 0 23px}.panel{background:linear-gradient(150deg,#152230,#101822);border:1px solid var(--line);border-radius:18px;padding:17px;margin:13px 0;box-shadow:0 12px 35px #0003}.eyebrow{font-size:11px;color:#91a8bd;text-transform:uppercase;letter-spacing:1.4px;font-weight:800;margin-bottom:12px}label{display:block;font-size:13px;color:#c0ccda;margin:10px 0 7px}input{width:100%;border:1px solid #35495d;border-radius:11px;background:#09121c;color:white;padding:13px;font-size:14px;outline:none}input:focus{border-color:var(--green)}button{border:0;border-radius:11px;padding:14px 16px;font-weight:800;font-size:14px;cursor:pointer}.primary{background:linear-gradient(100deg,#63e6ad,#62baff);color:#07141a;flex:1}.secondary{background:#263647;color:#e3edf6}.actions{display:flex;gap:9px;margin-top:12px}.hint,.note{font-size:12px;color:var(--muted);line-height:1.6}.hidden{display:none!important}#status{color:var(--muted);font-size:13px;margin:13px 3px;min-height:18px}.verdict{display:flex;align-items:center;justify-content:space-between;gap:10px}.score{font-size:50px;font-weight:900;letter-spacing:-2px}.pill{border-radius:999px;padding:9px 13px;font-size:12px;font-weight:900;background:#263444}.risk{color:var(--amber)}.avoid{color:var(--red)}.candidate{color:var(--green)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.metric{background:#0b141e;border:1px solid #223346;border-radius:12px;padding:12px;min-width:0}.metric small{display:block;color:var(--muted);font-size:11px;margin-bottom:7px}.metric b{font-size:16px;overflow-wrap:anywhere}.subhead{font-size:16px;margin:20px 0 8px}.row{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #263545;padding:10px 0;font-size:13px}.row span:first-child{color:var(--muted)}a{color:var(--blue);text-decoration:none}.tag{display:inline-block;padding:5px 8px;border-radius:7px;background:#233446;color:#cde2f6;font-size:11px;margin:3px}.warn{color:var(--amber)}.bad{color:var(--red)}.good{color:var(--green)}.bar{height:8px;background:#253546;border-radius:20px;overflow:hidden;margin:8px 0 13px}.bar i{display:block;height:100%;background:linear-gradient(90deg,#63e6ad,#ffd078,#ff7184)}.check{padding:10px 0;border-bottom:1px solid #263545}.check:last-child{border:0}.check b{display:block;font-size:13px;margin-bottom:4px}.check p{margin:0;color:var(--muted);font-size:12px;line-height:1.5}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.foot{color:#77899d;font-size:11px;line-height:1.65;text-align:center;margin:24px 8px}@media(min-width:650px){main{padding-top:38px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-
-/* Dark premium interface — visual layer only */
-:root{
- color-scheme:dark;
- --bg:#08090b;--panel:#111316;--line:#25282d;--muted:#92979f;--text:#f4f5f7;
- --green:#77d6a5;--red:#ff7d87;--amber:#e9bd72;--blue:#a8c9ff;
- --surface:#17191d;--shadow:0 18px 48px rgba(0,0,0,.22);
-}
-html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;background:var(--bg)}
-body{margin:0;background:#08090b;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;letter-spacing:-.018em}
-main{width:min(1040px,100%);padding:26px clamp(16px,4vw,44px) 64px}
-.brand{gap:12px;margin:2px 0 64px}
-.logo{width:38px;height:38px;border-radius:12px;background:#f4f5f7;color:#090a0c;font-size:19px;box-shadow:none}
-.brand b{font-size:11px;letter-spacing:.16em;font-weight:750}
-.brand small{color:#747a83;font-size:11px;letter-spacing:.015em}
-h1{font-size:clamp(42px,8vw,76px);line-height:.98;letter-spacing:-.075em;font-weight:680;margin:0 0 18px;max-width:760px}
-.green{color:#f4f5f7}
-.intro{max-width:610px;color:#92979f;font-size:15px;line-height:1.75;margin:0 0 34px}
-.panel{background:#111316;border:1px solid #25282d;border-radius:20px;padding:clamp(18px,3vw,26px);margin:16px 0;box-shadow:var(--shadow)}
-.eyebrow{color:#777e87;font-size:10px;letter-spacing:.16em;font-weight:750;margin-bottom:18px}
-label{color:#b6bbc2;font-size:12px;font-weight:600;margin:17px 0 8px}
-input{background:#090a0c;border:1px solid #30343b;border-radius:12px;color:#f4f5f7;padding:15px 14px;font-size:14px;min-height:50px;outline:none}
-input::placeholder{color:#626871}
-input:focus{border-color:#a6abb3;box-shadow:0 0 0 3px rgba(220,225,235,.07)}
-button{border-radius:12px;min-height:48px;padding:14px 18px;font-size:12px;font-weight:700;letter-spacing:.01em;transition:background .16s,border-color .16s,transform .16s}
-button:active{transform:scale(.985)}
-button:disabled{opacity:.45}
-.primary{background:#f2f3f5;color:#101114;box-shadow:none}
-.primary:hover{background:#dfe1e5}
-.secondary{background:#1b1e23;color:#e8e9eb;border:1px solid #30343b}
-.secondary:hover{background:#252930}
-.actions{align-items:stretch;gap:9px}
-.hint,.note{color:#858b94;font-size:12px;line-height:1.7}
-#status{color:#c3c7cd;font-size:13px;margin:16px 4px;min-height:20px}
-.verdict{align-items:center}
-.score{font-size:clamp(48px,10vw,68px);line-height:1;font-weight:680;letter-spacing:-.075em;color:#f5f6f7}
-.pill{padding:8px 12px;font-size:10px;letter-spacing:.08em;border:1px solid #34383f;background:#1a1d22}
-.risk{color:#e9bd72;background:#292117;border-color:#51402a}
-.avoid{color:#ff8790;background:#2b191c;border-color:#512a30}
-.candidate{color:#83d7a9;background:#17271f;border-color:#294b38}
-.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.metric{background:#17191d;border:1px solid #292d33;border-radius:14px;padding:15px;min-width:0}
-.metric small{color:#858b94;font-size:10px;line-height:1.45;letter-spacing:.025em}
-.metric b{display:block;color:#f0f1f3;font-size:clamp(14px,3vw,17px);font-weight:650;line-height:1.35;overflow-wrap:anywhere}
-.subhead{font-size:15px;letter-spacing:-.035em;font-weight:650;margin:25px 0 10px}
-.row{border-color:#292d33;padding:13px 0;font-size:12px;align-items:flex-start}
-.row span:first-child{color:#858b94}
-a{color:#c4d6f4;font-weight:600;text-underline-offset:3px}
-.tag{background:#202329;color:#b9bec6;border:1px solid #30343b;border-radius:8px;padding:6px 9px;font-size:10px}
-.warn{color:var(--amber)!important}.bad{color:var(--red)!important}.good{color:var(--green)!important}
-.bar{height:5px;background:#292d33;margin:16px 0}
-.bar i{background:#c9cdd3}
-.check{padding:15px 0;border-color:#292d33}
-.check b{font-size:12px;line-height:1.55}
-.check p{font-size:12px;line-height:1.7;margin-top:6px}
-#walletDashboard{background:#0e1013;border-color:#30343b;padding:clamp(18px,3vw,28px)}
-#walletDashboard .eyebrow{color:#aab0b8}
-#walletDashboard .check{background:#15171b;border:1px solid #292d33;border-radius:14px;padding:15px;margin:9px 0}
-#walletDashboard .check:last-child{border:1px solid #292d33}
-#walletDashboard code{font-size:11px;overflow-wrap:anywhere;word-break:break-word;color:#e2e4e8}
-#walletDashboard .check b.bad:before,#walletDashboard .check b.good:before,#walletDashboard .check b.warn:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 7px 1px 0}
-#walletDashboard .check b.bad:before{background:var(--red)}
-#walletDashboard .check b.good:before{background:var(--green)}
-#walletDashboard .check b.warn:before{background:var(--amber)}
-.two{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.foot{color:#686e77;font-size:10px;max-width:650px;margin:34px auto 0}
-#results>.panel:first-child{background:#17191d;border-color:#34383f}
-#results>.panel:nth-child(2){background:#101215}
-#results>.panel:nth-child(3){background:#101215}
-#results>.panel:nth-child(5){background:#101215}
-body>main>section.panel:first-of-type{background:#14171b;border-color:#34383f;padding:clamp(20px,4vw,30px)}
-body>main>section.panel:first-of-type .eyebrow{color:#b7bdc5}
-@media(min-width:760px){
- main{padding-top:32px}
- .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
- #walletOverview{grid-template-columns:repeat(3,minmax(0,1fr))}
- body>main>section.panel:first-of-type{max-width:780px}
-}
-@media(max-width:520px){
- main{padding:18px 14px 42px}
- .brand{margin-bottom:52px}
- h1{font-size:clamp(42px,12vw,56px)}
- .intro{font-size:14px;margin-bottom:27px}
- .panel{border-radius:17px;padding:16px;margin:12px 0}
- .actions{flex-direction:column}
- .actions input,.actions button{width:100%;min-width:0}
- .grid,#walletOverview{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
- .metric{padding:12px;border-radius:12px}
- .metric small{font-size:9px}
- .metric b{font-size:14px}
- .verdict{gap:10px;align-items:flex-start;flex-direction:column}
- .score{font-size:52px}
- .pill{max-width:100%;text-align:center;white-space:normal}
- .two{gap:8px}
- #walletDashboard .check{padding:13px;margin:8px 0}
- #walletDashboard .check p{overflow-wrap:anywhere}
-}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+:root{color-scheme:dark;--bg:#090a0c;--surface:#111316;--surface2:#17191d;--line:#272a30;--text:#f4f5f7;--muted:#92979f;--green:#83d6a8;--red:#ff858e;--amber:#e8bd78;--blue:#b9c9e8;--radius:17px}
+*{box-sizing:border-box}html{background:var(--bg);scroll-behavior:smooth;-webkit-text-size-adjust:100%}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;letter-spacing:-.012em}
+main{width:min(980px,100%);margin:0 auto;padding:18px 16px 42px}.brand{display:flex;align-items:center;gap:10px;margin:2px 0 30px}.logo{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:#f3f4f6;color:#111;font-size:17px;font-weight:800}.brand b{display:block;font-size:11px;letter-spacing:.13em;font-weight:750}.brand small{display:block;color:var(--muted);font-size:10px;margin-top:1px}
+h1{font-size:clamp(29px,7vw,48px);line-height:1.04;letter-spacing:-.065em;font-weight:680;margin:0 0 7px}.green{color:#f4f5f7}.intro{font-size:12px;color:var(--muted);margin:0 0 20px;max-width:620px}
+.panel{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:17px;margin:10px 0;box-shadow:none}.eyebrow{font-size:9px;line-height:1.3;letter-spacing:.14em;text-transform:uppercase;color:#858b94;font-weight:750;margin:0 0 12px}
+label{display:block;color:#aeb3bb;font-size:11px;font-weight:600;margin:12px 0 6px}input{display:block;width:100%;min-width:0;min-height:43px;padding:10px 12px;border:1px solid #30343b;border-radius:11px;background:#090a0c;color:var(--text);font:inherit;font-size:13px;outline:none}input::placeholder{color:#656b74}input:focus{border-color:#9ba1aa;box-shadow:0 0 0 3px #ffffff0d}
+button{min-height:42px;padding:10px 14px;border:1px solid #30343b;border-radius:11px;background:#1a1d22;color:#e9eaed;font:600 12px/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer;transition:background .16s,border-color .16s,transform .16s}button:hover{background:#24282e;border-color:#424750}button:active{transform:scale(.985)}button:disabled{opacity:.45;cursor:wait}.primary{background:#f1f2f4;color:#101114;border-color:#f1f2f4}.primary:hover{background:#dfe1e5;border-color:#dfe1e5}.secondary{background:#1a1d22;color:#e9eaed}
+.actions{display:flex;gap:8px;align-items:center;margin-top:9px}.actions input{flex:1}#searchResults{margin-top:8px;overflow-wrap:anywhere}.hint,.note{font-size:11px;line-height:1.55;color:var(--muted)}#status{min-height:18px;margin:8px 3px 12px;color:#c4c8ce;font-size:12px}.hidden{display:none!important}
+#results{display:grid;grid-template-columns:1fr;gap:0}#results>.panel{margin:8px 0}#results>.panel:first-child{background:#17191d;border-color:#383c43}.verdict{display:flex;align-items:center;justify-content:space-between;gap:12px}.score{font-size:clamp(44px,11vw,62px);line-height:1;font-weight:680;letter-spacing:-.07em}.pill{display:inline-flex;align-items:center;justify-content:center;max-width:55%;padding:7px 10px;border:1px solid #363a42;border-radius:999px;background:#202329;color:#dfe2e6;font-size:9px;font-weight:750;letter-spacing:.07em;text-align:center}.risk{color:var(--amber);background:#292218;border-color:#51412b}.avoid{color:var(--red);background:#2b191c;border-color:#512a30}.candidate{color:var(--green);background:#17271f;border-color:#294b38}
+.bar{height:4px;background:#292d33;border-radius:10px;overflow:hidden;margin:13px 0}.bar i{display:block;height:100%;background:#c9cdd3}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.metric{min-width:0;padding:11px 12px;border:1px solid #292d33;border-radius:12px;background:var(--surface2)}.metric small{display:block;margin-bottom:4px;color:var(--muted);font-size:9px;line-height:1.35}.metric b{display:block;color:var(--text);font-size:14px;line-height:1.35;font-weight:650;overflow-wrap:anywhere}
+.subhead{font-size:12px;font-weight:650;letter-spacing:-.025em;margin:17px 0 7px}.row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:11px;align-items:flex-start}.row:last-child{border-bottom:0}.row span:first-child{color:var(--muted)}a{color:var(--blue);text-decoration:none;text-underline-offset:3px;font-weight:600}a:hover{text-decoration:underline}.tag{display:inline-block;padding:5px 8px;border:1px solid #30343b;border-radius:8px;background:#202329;color:#c4c8ce;font-size:10px}.warn{color:var(--amber)!important}.bad{color:var(--red)!important}.good{color:var(--green)!important}
+.check{padding:10px 0;border-bottom:1px solid var(--line)}.check:last-child{border-bottom:0}.check b{display:block;font-size:11px;line-height:1.4;margin-bottom:3px}.check p{margin:0;color:var(--muted);font-size:11px;line-height:1.5}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#walletDashboard{background:#101215}#walletDashboard .check{padding:12px;margin:7px 0;border:1px solid var(--line);border-radius:12px;background:#15171a}#walletDashboard code{font-size:10px;overflow-wrap:anywhere;word-break:break-word}#walletOverview{margin:8px 0}#walletList,#walletDetails{min-width:0;overflow-wrap:anywhere}
+details{margin:9px 0;border:1px solid var(--line);border-radius:13px;background:#111316;overflow:hidden}details>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:43px;padding:11px 13px;color:#e5e7ea;font-size:11px;font-weight:650;cursor:pointer;list-style:none}details>summary::-webkit-details-marker{display:none}details>summary:after{content:"＋";color:var(--muted);font-size:15px;font-weight:400}details[open]>summary:after{content:"−"}.details-body{padding:0 13px 13px}.details-body>.panel{padding:0;margin:0;border:0;background:transparent}
+.foot{margin:18px 4px 0;color:#6f747c;font-size:9px;line-height:1.5}
+@media(min-width:720px){main{padding:24px 24px 52px}.brand{margin-bottom:38px}.intro{margin-bottom:24px}.panel{padding:20px;margin:12px 0}#results{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}#results>.panel{margin:0 0 12px}#results>#walletDashboard{grid-column:1/-1}#results>.panel:first-child{grid-column:1/-1}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:480px){main{padding:14px 12px 30px}.brand{margin-bottom:23px}.intro{margin-bottom:15px}.panel{padding:14px;border-radius:15px;margin:8px 0}.actions{gap:7px}.actions button{white-space:nowrap;padding:10px 12px}.actions:has(#analyse){display:grid;grid-template-columns:1fr auto}.actions:has(#analyse) #analyse{min-width:0}.grid,#walletOverview{gap:7px}.metric{padding:10px}.metric b{font-size:13px}.verdict{align-items:flex-start}.pill{max-width:52%}.two{gap:7px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
 </style></head><body><main>
-<div class="brand"><div class="logo">S</div><div><b>SOLANA MEME SCOUT</b><small>Analyse multi-sources · bêta expérimentale</small></div></div>
-<h1>Comprendre le token.<br><span class="green">Voir les risques.</span></h1>
-<p class="intro">Analyse le marché, la sécurité, les détenteurs et les signaux sociaux accessibles. Aucun wallet à connecter, aucune transaction et aucune clé privée demandée.</p>
-<section class="panel"><div class="eyebrow">Recherche et analyse</div><label for="tokenSearch">Rechercher un token par nom ou ticker</label><div class="actions"><input id="tokenSearch" autocomplete="off" autocapitalize="off" placeholder="Ex. BONK, WIF, POPCAT…" style="flex:1;min-width:0"><button class="secondary" id="searchToken" type="button">Rechercher</button></div><div id="searchResults" class="hint" style="margin-top:10px"></div><label for="mint">Ou coller directement l’adresse du token Solana (Mint)</label><input id="mint" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Colle ici l'adresse du token…"><div class="actions"><button class="primary" id="analyse">Lancer l'analyse complète ↗</button><button class="secondary" id="example">Exemple</button></div><p class="hint">Sources : DexScreener pour le marché, RugCheck pour les risques on-chain. Certaines données peuvent être absentes ou mises en cache.</section>
+<header class="brand"><div class="logo">S</div><div><b>SOLANA MEME SCOUT</b><small>Token intelligence</small></div></header>
+<h1>Lire le marché.<br><span class="green">Voir les risques.</span></h1><p class="intro">Analyse on-chain, marché et holders. Sans wallet ni clé privée.</p>
+<section class="panel" id="searchPanel"><div class="eyebrow">Analyser un token</div>
+<div class="actions"><input id="tokenSearch" autocomplete="off" autocapitalize="off" placeholder="Nom ou ticker · BONK, WIF…"><button class="secondary" id="searchToken" type="button">Chercher</button></div><div id="searchResults" class="hint"></div>
+<label for="mint">Adresse Mint Solana</label><input id="mint" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Coller l’adresse du token">
+<div class="actions"><button class="primary" id="analyse" style="flex:1">Analyser le token</button><button class="secondary" id="example" type="button">Exemple</button></div></section>
 <div id="status" role="status"></div>
 <section id="results" class="hidden">
-<div class="panel"><div class="eyebrow">Résumé en langage simple</div><div class="verdict"><div><div class="score" id="score">—</div><div class="note">Indice de risque estimé / 100 · plus il est élevé, plus les risques détectés sont importants</div></div><div class="pill risk" id="verdict">EN ATTENTE</div></div><div class="bar"><i id="scorebar" style="width:0%"></i></div><p class="note" id="reason"></p><div id="confidence" class="tag">Fiabilité des données : inconnue</div></div>
-<div class="panel"><div class="eyebrow">1 · Marché et activité</div><h2 id="tokenName" style="margin:0 0 13px;font-size:21px">Token</h2><div class="grid" id="metrics"></div><h3 class="subhead">Achats et ventes sur 24 h</h3><div id="activity"></div></div>
-<div class="panel"><div class="eyebrow">2 · Sécurité et contrat (RugCheck)</div><div id="security" class="note">Données de sécurité en attente.</div><h3 class="subhead">Alertes détectées</h3><div id="risklist"></div></div>
-<div class="panel" id="walletDashboard">
-<div class="eyebrow">3 · Intelligence holders & tracking des wallets</div>
-<p class="hint">Analyse on-chain du Top 10 ou Top 20 selon la capitalisation, après regroupement des comptes par propriétaire. Les comptes techniques sont séparés. Les verdicts reposent sur les transactions réellement récupérées.</p>
-<div id="walletOverview" class="grid"><div class="metric"><small>État du tracking</small><b>En attente</b></div></div>
-<div id="walletCoveragePanel"></div>
-<div id="walletAlertPanel"></div>
-<h3 class="subhead" id="walletListTitle">Détenteurs suivis</h3><div id="walletList" class="note">L’audit wallet démarre automatiquement après l’analyse du token.</div>
-<h3 class="subhead">Fiches détaillées et preuves</h3><div id="walletDetails" class="note">En attente des historiques RPC.</div>
-</div>
-<div class="panel"><div class="eyebrow">4 · Créateur / développeur et wallets</div><div id="creator" class="note"></div></div>
-<div class="panel"><div class="eyebrow">5 · Réseaux sociaux et X (Twitter)</div><div id="social" class="note"></div><label for="socialX">Compte ou recherche X (facultatif)</label><input id="socialX" placeholder="https://x.com/nom_du_compte"><label for="socialTG">Canal Telegram public (facultatif)</label><input id="socialTG" placeholder="https://t.me/nom_du_canal"><label for="socialSite">Site officiel (facultatif)</label><input id="socialSite" placeholder="https://site-officiel.com"><button class="secondary" id="socialrun" style="margin-top:12px;width:100%">Lancer l’enquête sociale publique ↗</button><div id="socialaudit" class="hint" style="margin-top:12px"></div><h3 class="subhead">Ajouter les chiffres visibles sur X</h3><p class="hint">X ne fournit pas gratuitement toutes les statistiques de posts à une application publique. Tu peux noter ici les chiffres que tu vois ; ils seront présentés comme déclarés manuellement, pas comme vérifiés par l'application.</p><div class="two"><div><label for="views">Vues du post</label><input id="views" type="number" min="0" placeholder="Ex. 20000"></div><div><label for="likes">J'aime</label><input id="likes" type="number" min="0" placeholder="Ex. 450"></div><div><label for="reposts">Reposts</label><input id="reposts" type="number" min="0" placeholder="Ex. 120"></div><div><label for="replies">Réponses</label><input id="replies" type="number" min="0" placeholder="Ex. 35"></div></div><label for="posturl">Lien du post X (facultatif)</label><input id="posturl" placeholder="https://x.com/…"><button class="secondary" id="socialcalc" style="margin-top:10px;width:100%">Calculer l'engagement déclaré</button><div id="socialresult" class="hint"></div></div>
-<div class="panel"><div class="eyebrow">6 · Score expliqué</div><p class="hint">Le score principal combine les données marché et sécurité disponibles. Il ne prétend pas mesurer ce qui n'a pas été vérifié.</p><div id="breakdown"></div></div>
-<div class="panel"><div class="eyebrow">Liens pour approfondir</div><div id="links" class="note"></div><p class="hint" id="updated"></p></div>
+<div class="panel"><div class="eyebrow">Risque global</div><div class="verdict"><div><div class="score" id="score">—</div><div class="note">Indice estimé / 100</div></div><div class="pill risk" id="verdict">EN ATTENTE</div></div><div class="bar"><i id="scorebar" style="width:0%"></i></div><p class="note" id="reason"></p><div id="confidence" class="tag">Données : inconnues</div></div>
+<div class="panel"><div class="eyebrow">Marché</div><h2 id="tokenName" style="margin:0 0 10px;font-size:18px">Token</h2><div class="grid" id="metrics"></div><h3 class="subhead">Achats / ventes · 24 h</h3><div id="activity"></div></div>
+<div class="panel"><div class="eyebrow">Sécurité</div><div id="security" class="note">En attente.</div><h3 class="subhead">Alertes</h3><div id="risklist"></div></div>
+<div class="panel" id="walletDashboard"><div class="eyebrow">Holders & wallets</div><div id="walletOverview" class="grid"><div class="metric"><small>Tracking</small><b>En attente</b></div></div><div id="walletCoveragePanel"></div><div id="walletAlertPanel"></div><h3 class="subhead" id="walletListTitle">Détenteurs suivis</h3><div id="walletList" class="note">Audit en attente.</div>
+<details><summary>Historique & preuves</summary><div class="details-body"><div id="walletDetails" class="note">En attente.</div></div></details></div>
+<details><summary>Créateur & wallets</summary><div class="details-body"><div id="creator" class="note"></div></div></details>
+<details><summary>Réseaux sociaux</summary><div class="details-body"><div id="social" class="note"></div><label for="socialX">Compte X</label><input id="socialX" placeholder="https://x.com/…"><label for="socialTG">Telegram</label><input id="socialTG" placeholder="https://t.me/…"><label for="socialSite">Site officiel</label><input id="socialSite" placeholder="https://…"><button class="secondary" id="socialrun" style="margin-top:9px;width:100%">Enquête sociale</button><div id="socialaudit" class="hint" style="margin-top:9px"></div>
+<h3 class="subhead">Engagement X déclaré</h3><div class="two"><div><label for="views">Vues</label><input id="views" type="number" min="0" placeholder="20000"></div><div><label for="likes">J'aime</label><input id="likes" type="number" min="0" placeholder="450"></div><div><label for="reposts">Reposts</label><input id="reposts" type="number" min="0" placeholder="120"></div><div><label for="replies">Réponses</label><input id="replies" type="number" min="0" placeholder="35"></div></div><label for="posturl">Lien du post</label><input id="posturl" placeholder="https://x.com/…"><button class="secondary" id="socialcalc" style="margin-top:9px;width:100%">Calculer l'engagement</button><div id="socialresult" class="hint"></div></div></details>
+<details><summary>Score détaillé</summary><div class="details-body"><p class="hint">Le score combine les données de marché et de sécurité disponibles.</p><div id="breakdown"></div></div></details>
+<details><summary>Sources & explorateurs</summary><div class="details-body"><div id="links" class="note"></div><p class="hint" id="updated"></p></div></details>
 </section>
-<div class="panel"><div class="eyebrow">Comment lire le résultat ?</div><div class="check"><b>0–29 : peu de risques détectés</b><p>Ce n'est pas une garantie de sécurité ni un signal automatique d'achat.</p></div><div class="check"><b>30–59 : prudence</b><p>Plusieurs points demandent une vérification ou le contexte est incomplet.</p></div><div class="check"><b>60–100 : risque élevé</b><p>Nombreux signaux défavorables. Évite de traiter le score comme une opportunité.</p></div><p class="hint">Le verdict sera CANDIDAT À ÉTUDIER, ATTENDRE ou À ÉVITER. « Candidat » ne veut pas dire acheter : il faut encore vérifier le projet et accepter le risque.</p></div>
-<p class="foot">Outil expérimental, non conseiller financier. Les APIs gratuites ont des limites, des retards et parfois des données manquantes. Les chiffres sociaux saisis manuellement ne sont pas vérifiés. Aucun résultat ne garantit un gain et aucun achat/vente n'est effectué.</p>
-</main>
-<script>
+<details><summary>Comprendre le score</summary><div class="details-body"><div class="check"><b>0–29 · Peu de risques détectés</b><p>Ce n'est pas une garantie de sécurité.</p></div><div class="check"><b>30–59 · Prudence</b><p>Vérifications supplémentaires nécessaires.</p></div><div class="check"><b>60–100 · Risque élevé</b><p>Signaux défavorables détectés.</p></div><p class="hint">Candidat à étudier ne signifie pas acheter. Le résultat ne remplace pas tes vérifications.</p></div></details>
+<p class="foot">Outil expérimental · données publiques parfois incomplètes ou retardées · aucun achat ni vente effectué.</p>
+</main><script>
 const $=id=>document.getElementById(id);
 let socialContext=null;
 const fmt=(n,d=2)=>{if(n===null||n===undefined||!Number.isFinite(Number(n)))return"—";n=Number(n);return new Intl.NumberFormat("fr-FR",{notation:n>=100000?"compact":"standard",maximumFractionDigits:d}).format(n)};
