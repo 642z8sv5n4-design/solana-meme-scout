@@ -308,10 +308,17 @@ async function searchTokens(){
   const r=await fetch("https://api.dexscreener.com/latest/dex/search?q="+encodeURIComponent(q));
   if(!r.ok)throw Error("Recherche indisponible ("+r.status+")");
   const data=await r.json(),pairs=(data.pairs||[]).filter(p=>(p.chainId||"").toLowerCase()==="solana"&&p.baseToken?.address);
-  const seen=new Set(),tokens=[];
-  for(const p of pairs){const a=p.baseToken.address;if(!seen.has(a)){seen.add(a);tokens.push({address:a,name:p.baseToken.name||"Token",symbol:p.baseToken.symbol||"—",price:p.priceUsd,liquidity:p.liquidity?.usd,fdv:p.fdv,pair:p.pairAddress,dex:p.dexId});}}
-  if(!tokens.length){box.textContent="Aucun token Solana trouvé. Essaie un ticker ou colle directement l’adresse Mint.";return}
-  box.innerHTML=tokens.slice(0,8).map((t,i)=>'<button type="button" class="secondary" data-token-index="'+i+'" style="display:block;width:100%;text-align:left;margin:7px 0;padding:12px"><b>'+safe(t.name)+' ('+safe(t.symbol)+')</b><br><span class="hint">Prix : '+(t.price?"$"+safe(t.price):"—")+' · Liquidité : '+(t.liquidity?"$"+fmt(t.liquidity):"—")+' · DEX : '+safe(t.dex||"—")+'</span><br><span class="hint">'+safe(t.address)+'</span></button>').join("");
+  const seen=new Set(),tokens=[];let excludedSmallCap=0;
+  // La recherche principale masque les tokens dont la capitalisation connue est inférieure à 25 000 $.
+  // Une capitalisation absente reste visible, mais n'est jamais remplacée par la FDV.
+  for(const p of pairs){
+   const a=p.baseToken.address;if(seen.has(a))continue;seen.add(a);
+   const marketCap=Number(p.marketCap);
+   if(Number.isFinite(marketCap)&&marketCap>0&&marketCap<25000){excludedSmallCap++;continue;}
+   tokens.push({address:a,name:p.baseToken.name||"Token",symbol:p.baseToken.symbol||"—",price:p.priceUsd,liquidity:p.liquidity?.usd,marketCap:Number.isFinite(marketCap)&&marketCap>0?marketCap:null,fdv:p.fdv,pair:p.pairAddress,dex:p.dexId});
+  }
+  if(!tokens.length){box.textContent=excludedSmallCap?"Aucun résultat au-dessus de 25 000 $ de capitalisation connue. "+excludedSmallCap+" petit(s) token(s) masqué(s). Tu peux toujours coller directement une adresse Mint pour une analyse manuelle.":"Aucun token Solana trouvé. Essaie un ticker ou colle directement l’adresse Mint.";return}
+  box.innerHTML='<p class="hint">Filtre actif : tokens sous 25 000 $ de capitalisation connue masqués'+(excludedSmallCap?' · '+excludedSmallCap+' résultat(s) écarté(s)':'')+'. Les capitalisations inconnues restent visibles et sont signalées.</p>'+tokens.slice(0,8).map((t,i)=>'<button type="button" class="secondary" data-token-index="'+i+'" style="display:block;width:100%;text-align:left;margin:7px 0;padding:12px"><b>'+safe(t.name)+' ('+safe(t.symbol)+')</b><br><span class="hint">MC : '+(t.marketCap!=null?"$"+fmt(t.marketCap):"non disponible")+' · Liquidité : '+(t.liquidity?"$"+fmt(t.liquidity):"—")+' · DEX : '+safe(t.dex||"—")+'</span><br><span class="hint">'+safe(t.address)+'</span></button>').join("");
   box.querySelectorAll("[data-token-index]").forEach(el=>el.addEventListener("click",()=>{$("mint").value=tokens[Number(el.dataset.tokenIndex)].address;$("status").textContent="Token sélectionné. Appuie sur « Lancer l’analyse complète ».";box.innerHTML='<span class="good">Token sélectionné : '+safe(tokens[Number(el.dataset.tokenIndex)].name)+' ('+safe(tokens[Number(el.dataset.tokenIndex)].symbol)+')</span>';}));
  }catch(e){box.textContent=e.message||"Erreur pendant la recherche."}
  finally{btn.disabled=false}
