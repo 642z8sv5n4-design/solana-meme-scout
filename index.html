@@ -85,7 +85,8 @@ function renderWalletDashboard(ctx,data){
   const status=w?.status||"INDÉTERMINÉ";
   const cls=status==="SUSPECT"?"bad":status==="FIABLE"?"good":"warn";
   const count=Number(w?.historySampled||0);
-  return '<div class="check"><b class="'+cls+'">#'+(i+1)+' · <code>'+safe(addr||"Adresse non résolue")+'</code> · '+status+' · '+fmt(h.pct||0,3)+' %</b><p>'+count+' transaction(s) réussie(s) exploitables · '+safe(w?.reason||"Historique insuffisant ou wallet non résolu.")+'</p><p>'+link("https://solscan.io/account/"+encodeURIComponent(addr),"Ouvrir sur Solscan")+'</p></div>';
+  const resolution=h.classificationKnown?"PROPRIÉTAIRE CONFIRMÉ":(h.nature||"PROPRIÉTAIRE NON CONFIRMÉ COMME WALLET INDIVIDUEL");
+  return '<div class="check"><b class="'+cls+'">#'+(i+1)+' · <code>'+safe(addr||"Adresse non résolue")+'</code> · '+status+' · '+fmt(h.pct||0,3)+' %</b><p>Résolution : '+safe(resolution)+'</p><p>'+count+' transaction(s) réussie(s) exploitables · '+safe(w?.reason||"Historique insuffisant ou wallet non résolu.")+'</p><p>'+link("https://solscan.io/account/"+encodeURIComponent(addr),"Ouvrir sur Solscan")+'</p></div>';
  }).join("");
  const alert=data.walletAlerts||{};
  const coverage=data.walletCoverage||{};
@@ -104,7 +105,7 @@ function renderWalletDashboard(ctx,data){
  $("walletCoveragePanel").innerHTML=walletCoverageHtml(coverage);
  $("walletAlertPanel").innerHTML=walletAlertHtml(alert);
  $("walletList").innerHTML=(rows||"")+(technical.length?'<h3 class="subhead">Comptes techniques séparés ('+technical.length+')</h3>'+technical.map(h=>'<div class="check"><b class="warn">COMPTE TECHNIQUE · '+fmt(h.pct||0,3)+' %</b><p><code>'+safe(h.owner||h.address||"Adresse inconnue")+'</code> · '+safe(h.nature||h.label||"Nature technique")+'</p></div>').join(""):"")||"Aucun détenteur individuel exploitable n’a été transmis.";
- const detailRows=history.filter(w=>w.role==="DÉTENTEUR").map(w=>{
+ const detailRows=history.filter(w=>w.role==="DÉTENTEUR"||w.role==="NON_RÉSOLU").map(w=>{
   const cls=w.status==="SUSPECT"?"bad":w.status==="FIABLE"?"good":"warn";
   return '<div class="check"><b class="'+cls+'">'+safe(w.role||"WALLET")+' · '+safe(w.status||"INDÉTERMINÉ")+' · '+safe(w.address||"Adresse inconnue")+'</b>'+
    '<p>Historique : '+fmt(w.historySampled||0,0)+' transaction(s) exploitables / '+fmt(w.transactionsRequested||w.signatureCountReturned||0,0)+' demandées · complétude : '+fmt(w.historyCompletenessPct||0,0)+' % · non récupérées : '+fmt(w.transactionsUnavailable||0,0)+'</p>'+
