@@ -135,8 +135,9 @@ async function inspectWallets(targets,mint){
  }
  return prepared.map(x=>{
   const address=x.walletAddress||x.address;
-  if(x.systemProgram)return {...x,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:"PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Adresse du System Program Solana : compte technique, pas un wallet individuel."};
-  if(x.technical)return {...x,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:x.executable?"PROGRAMME":"COMPTE_GÉRÉ_PAR_PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Compte détenu ou exécuté par un programme Solana ; exclu du classement des wallets individuels."};
+  const {initialAccount,account,systemProgram,...safeX}=x;
+  if(x.systemProgram)return {...safeX,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:"PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Adresse du System Program Solana : compte technique, pas un wallet individuel."};
+  if(x.technical)return {...safeX,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:x.executable?"PROGRAMME":"COMPTE_GÉRÉ_PAR_PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Compte détenu ou exécuté par un programme Solana ; exclu du classement des wallets individuels."};
   const list=signatureMap.get(x.walletAddress)||[],sample=list.slice(0,5);
   const txs=sample.map(sig=>transactionMap.get(transactionIds.get(sig.signature))||null);
   let tokenIn=0,tokenOut=0,solIn=0,solOut=0,failed=0;const counterparties={},programs={};
@@ -154,7 +155,7 @@ async function inspectWallets(targets,mint){
   const oldest=list.length?list[list.length-1].blockTime:null,newest=list[0]?.blockTime||null;
   const sufficient=txs.filter(Boolean).length>=5;
   const suspicious=(failed>=2&&tokenOut>=2)||(tokenOut>=3&&solOut>Math.max(solIn*5,5)&&sample.length>=3);
-  const data={...x,address:x.walletAddress,holderAccount:x.tokenAccount?x.address:(x.holderAccount||null),holderMint:x.holderMint||null,accountOwner:x.accountOwner,executable:x.executable,technicalAccount:false,accountKind:x.accountOwner==="11111111111111111111111111111111"?"WALLET_SYSTEM":"WALLET",signatureCountReturned:list.length,historySampled:txs.filter(Boolean).length,failedTransactionsInSample:failed,firstObservedTimestamp:oldest,lastObservedTimestamp:newest,tokenInflowsInSample:tokenIn,tokenOutflowsInSample:tokenOut,solInInSample:Number(solIn.toFixed(4)),solOutInSample:Number(solOut.toFixed(4)),frequentCounterparties:counterpartiesTop,programs:Object.entries(programs).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([program,count])=>({program,count})),transactionsUnavailable:txs.filter(v=>!v).length};
+  const data={...safeX,address:x.walletAddress,holderAccount:x.tokenAccount?x.address:(x.holderAccount||null),holderMint:x.holderMint||null,accountOwner:x.accountOwner,executable:x.executable,technicalAccount:false,accountKind:x.accountOwner==="11111111111111111111111111111111"?"WALLET_SYSTEM":"WALLET",signatureCountReturned:list.length,historySampled:txs.filter(Boolean).length,failedTransactionsInSample:failed,firstObservedTimestamp:oldest,lastObservedTimestamp:newest,tokenInflowsInSample:tokenIn,tokenOutflowsInSample:tokenOut,solInInSample:Number(solIn.toFixed(4)),solOutInSample:Number(solOut.toFixed(4)),frequentCounterparties:counterpartiesTop,programs:Object.entries(programs).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([program,count])=>({program,count})),transactionsUnavailable:txs.filter(v=>!v).length};
   data.status=suspicious?"SUSPECT":(sufficient&&failed===0&&tokenOut<=1?"FIABLE":"INDÉTERMINÉ");
   data.reason=suspicious?"Signaux convergents dans l’échantillon : échecs et sorties de tokens répétées, ou sorties de tokens accompagnées de sorties SOL nettement supérieures aux entrées.":(sufficient&&failed===0&&tokenOut<=1?"Aucun signal suspect détecté dans les 5 transactions examinées ; cela ne garantit pas la fiabilité.":(signatureError||transactionError||accountError?"Analyse partielle : "+[accountError,signatureError,transactionError].filter(Boolean).join(" ; "):"Historique insuffisant ou ambigu : moins de 5 transactions exploitables."));
   return data;
@@ -297,7 +298,7 @@ export default{async fetch(req,env){
   if(onchain.creator?.address)walletTargets.push({role:"CRÉATEUR",address:onchain.creator.address,pct:null});
   for(const h of (Array.isArray(onchain.topHolders)?onchain.topHolders:[]).filter(h=>!isTechnicalHolder(h)).slice(0,20)){
    const address=h.address||h.owner;
-   if(address&&!walletTargets.some(x=>x.address===address))walletTargets.push({role:"DÉTENTEUR",address,pct:h.pct??null});
+   if(address&&!walletTargets.some(x=>x.address===address))walletTargets.push({role:"DÉTENTEUR",address,pct:h.pct??null,holderAccount:h.holderAccount||null});
   }
   const [walletHistory,sources]=await Promise.all([
    within(inspectWallets(walletTargets.slice(0,21),String(b.token||"")),90000,"Audit groupé des wallets trop long"),
