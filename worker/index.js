@@ -208,7 +208,7 @@ export default{async fetch(req,env){
    if(address&&!walletTargets.some(x=>x.address===address))walletTargets.push({role:"DÉTENTEUR",address,pct:h.pct??null});
   }
   const [walletHistory,sources]=await Promise.all([
-   mapLimit(walletTargets.slice(0,21),8,async w=>({...w,...await within(inspectWallet(w.address,String(b.token||"")),18000,"Audit wallet trop long")})),
+   mapLimit(walletTargets.slice(0,21),8,async w=>({...w,...await within(inspectWallet(w.address,String(b.token||"")),35000,"Audit wallet trop long")})),
    Promise.all(urls.map(async x=>{
     try{return{...x,content:await within(readPage(x.url),7000,"Lecture de source trop longue")}}catch(e){return{...x,error:String(e.message||e)}}
    }))
