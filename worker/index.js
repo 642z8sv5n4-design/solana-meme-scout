@@ -371,6 +371,29 @@ export default{async fetch(req,env){
  try{
   const b=await req.json();
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
+  if(new URL(req.url).pathname==="/top-holders"){
+   const mint=String(b.mint||"");
+   if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint))return reply({ok:false,error:"Mint Solana invalide"},400,o);
+   try{
+    const [largest,supply]=await Promise.all([
+     rpc("getTokenLargestAccounts",[mint,{commitment:"confirmed"}],heliusEndpoint),
+     rpc("getTokenSupply",[mint,{commitment:"confirmed"}],heliusEndpoint)
+    ]);
+    const accounts=(largest?.value||[]).slice(0,20);
+    const total=String(supply?.value?.amount||"0");
+    if(!accounts.length||!total||total==="0")return reply({ok:false,error:"Aucun détenteur SPL exploitable retourné par le RPC"},502,o);
+    const accountResults=await rpc("getMultipleAccounts",[accounts.map(x=>x.address),{encoding:"jsonParsed",commitment:"confirmed"}],heliusEndpoint);
+    const holders=accounts.map((entry,index)=>{
+     const account=accountResults?.value?.[index];
+     const info=account?.data?.parsed?.info||{};
+     const raw=String(entry.amount||info.tokenAmount?.amount||"0");
+     let pct=0;
+     try{pct=Number((BigInt(raw)*100000000n)/BigInt(total))/1000000}catch{}
+     return {address:entry.address,owner:info.owner||null,holderAccount:entry.address,pct,amount:raw,decimals:Number(supply?.value?.decimals??0),label:"",technical:false};
+    }).filter(x=>x.pct>0).sort((a,b)=>b.pct-a.pct);
+    return reply({ok:true,mint,source:"Solana RPC getTokenLargestAccounts",supply:total,decimals:Number(supply?.value?.decimals??0),topHolders:holders},200,o);
+   }catch(e){return reply({ok:false,error:"Impossible de récupérer les principaux détenteurs via Solana RPC : "+String(e.message||e)},502,o)}
+  }
   if(new URL(req.url).pathname==="/classify-holders"){
    const holders=Array.isArray(b.holders)?b.holders.slice(0,20):[];
    const tokenPrograms=["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
