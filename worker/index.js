@@ -225,19 +225,34 @@ async function inspectWallets(targets,mint,heliusEndpoint=null,heliusApiKey=null
   await mapLimit(walletAddresses,1,async address=>{
    try{
     await new Promise(resolve=>setTimeout(resolve,180));
-    const requestBody={jsonrpc:"2.0",id:"history-"+address,method:"getTransactionsForAddress",params:[address,{transactionDetails:"full",limit:10,sortOrder:"desc",encoding:"jsonParsed",maxSupportedTransactionVersion:1,filters:{status:"any",tokenAccounts:"all"}}]};
-    let response=null;
-    for(let attempt=0;attempt<2;attempt++){
-     response=await fetch(heliusEndpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(requestBody),signal:AbortSignal.timeout(12000)});
-     if(response.status!==429||attempt===1)break;
-     const retryAfter=Number(response.headers.get("retry-after"))||1;
-     await new Promise(resolve=>setTimeout(resolve,Math.min(2500,Math.max(500,retryAfter*1000))));
-    }
-    if(!response?.ok)throw Error("Helius getTransactionsForAddress HTTP "+(response?.status||"indisponible"));
-    const payload=await response.json();
-    if(payload?.error)throw Error("Helius getTransactionsForAddress RPC "+(payload.error.code||"error")+": "+(payload.error.message||"réponse refusée"));
-    if(!Array.isArray(payload?.result?.data))throw Error("Helius getTransactionsForAddress : réponse historique invalide");
-    const records=payload.result.data.map(normalizeHeliusHistoryRecord).filter(Boolean);
+    let paginationToken=null,page=0;
+    const allRecords=[];
+    do{
+     const requestBody={jsonrpc:"2.0",id:"history-"+address+"-"+page,method:"getTransactionsForAddress",params:[address,{
+      transactionDetails:"full",limit:100,sortOrder:"desc",encoding:"jsonParsed",maxSupportedTransactionVersion:1,
+      filters:{status:"any",tokenAccounts:"all"},...(paginationToken?{paginationToken}:{})
+     }]};
+     let response=null;
+     for(let attempt=0;attempt<2;attempt++){
+      response=await fetch(heliusEndpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(requestBody),signal:AbortSignal.timeout(15000)});
+      if(response.status!==429||attempt===1)break;
+      const retryAfter=Number(response.headers.get("retry-after"))||1;
+      await new Promise(resolve=>setTimeout(resolve,Math.min(2500,Math.max(500,retryAfter*1000))));
+     }
+     if(!response?.ok)throw Error("Helius getTransactionsForAddress HTTP "+(response?.status||"indisponible"));
+     const payload=await response.json();
+     if(payload?.error)throw Error("Helius getTransactionsForAddress RPC "+(payload.error.code||"error")+": "+(payload.error.message||"réponse refusée"));
+     if(!Array.isArray(payload?.result?.data))throw Error("Helius getTransactionsForAddress : réponse historique invalide");
+     allRecords.push(...payload.result.data);
+     paginationToken=payload.result.paginationToken||null;
+     page++;
+     const normalized=allRecords.map(normalizeHeliusHistoryRecord).filter(Boolean);
+     const withFullTransactions=normalized.filter(x=>!!x.raw?.meta).length;
+     // Full transaction mode supports 100 records/page. Fetch one additional
+     // page only when the first page did not provide enough usable candidates.
+     if(!paginationToken||withFullTransactions>=10||page>=2)break;
+    }while(paginationToken);
+    const records=allRecords.map(normalizeHeliusHistoryRecord).filter(Boolean);
     // A successful empty Helius response is a valid empty history, not a
     // provider failure. Mark the address covered so public RPC fallbacks do
     // not waste subrequests or turn rate limits into false missing activity.
@@ -503,7 +518,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-57",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-58",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   const probeList=[...RPC_ENDPOINTS.map(endpoint=>({endpoint,label:endpoint})),...(heliusEndpoint?[{endpoint:heliusEndpoint,label:"Helius (clé configurée)"}]:[])];
