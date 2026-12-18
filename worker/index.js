@@ -77,10 +77,42 @@ function isTechnicalHolder(h){
  const label=String(h?.label||h?.name||h?.type||h?.accountType||h?.tag||"");
  return !!(h?.technical||h?.isLp||h?.isLP||h?.isPool||h?.isBurn||h?.isBurned||h?.isProgram||h?.isLocked||h?.isVault||h?.isLiquidityPool)||/pool|liquidity|burn|dead|locker|vault|program|incinerat|amm|market maker/i.test(label);
 }
+
+function buildClassiqueReport(b,onchain,walletHistory,sources){
+ const holders=Array.isArray(onchain.topHolders)?onchain.topHolders:[];
+ const pools=holders.filter(h=>h.technical);
+ const unknown=holders.filter(h=>!h.technical&&(!h.classificationKnown||h.nature==="INCONNU"||h.nature==="À VÉRIFIER"));
+ const known=holders.filter(h=>!h.technical&&!unknown.includes(h));
+ const sum=arr=>arr.reduce((n,h)=>n+Number(h.pct||0),0);
+ const score=Number(onchain.riskScore);
+ const verdict=onchain.verdict||"ATTENDRE";
+ const social=sources.filter(x=>/X|Telegram|site officiel|Recherche|Résultats web/i.test(x.type));
+ const socialRead=social.filter(x=>x.content);
+ const lines=[
+  "RAPPORT AUTOMATIQUE DE SECOURS — sans modèle IA",
+  "VERDICT GLOBAL : "+verdict+(Number.isFinite(score)?" · score de risque "+score+"/100":""),
+  "",
+  "DÉTENTEURS ET CONCENTRATION",
+  pools.length?"Comptes techniques identifiés : "+pools.map(h=>(h.nature||"compte technique")+" ("+Number(h.pct||0).toFixed(2)+" %)").join("; ")+". Ils sont exclus du calcul des wallets individuels.":"Aucun pool ou compte technique confirmé dans les détenteurs transmis.",
+  "Concentration des détenteurs individuels classés dans l'échantillon : "+sum(known).toFixed(2)+" %.",
+  unknown.length?"Détenteurs encore indéterminés : "+unknown.map(h=>Number(h.pct||0).toFixed(2)+" % ("+(h.address||"adresse absente")+")").join("; ")+". Ils ne sont ni assimilés à des pools ni considérés comme fiables.":"Aucun détenteur indéterminé dans l'échantillon transmis.",
+  "",
+  "CRÉATEUR ET WALLETS"
+ ];
+ if(walletHistory.length){
+  for(const w of walletHistory)lines.push((w.role||"WALLET")+" · "+(w.status||"INDÉTERMINÉ")+" · "+(w.technicalAccount?"compte technique":"adresse "+(w.address||"inconnue"))+" · "+(w.reason||"Historique insuffisant")+(w.historySampled!=null?" ("+w.historySampled+" transactions examinées)":""));
+ }else lines.push("Aucun historique wallet exploitable n'a été récupéré.");
+ lines.push("Un statut FIABLE signifie uniquement qu'aucun signal suspect n'a été détecté dans l'échantillon ; ce n'est pas une garantie.");
+ lines.push("","ENQUÊTE SOCIALE");
+ lines.push(socialRead.length?"Pages publiques effectivement récupérées : "+socialRead.map(x=>x.type).join(", ")+". Le contenu doit être interprété avec prudence.":"Aucune publication sociale ou page publique n'a pu être lue pendant ce test. Les sources bloquées ou inaccessibles ne permettent pas d'établir un sentiment social, une communauté organique ou des partenariats.");
+ if(social.length)lines.push("Sources sociales/publics en échec : "+social.filter(x=>x.error).map(x=>x.type+" ("+x.error+")").join("; ")+".");
+ lines.push("","LIMITES : rapport calculé à partir des données on-chain et des vérifications RPC disponibles. Les éléments manquants restent INDÉTERMINÉS ; aucune donnée sociale n'est inventée.");
+ return lines.join("\n");
+}
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-6"},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-7"},200,o);
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
  try{
@@ -91,6 +123,7 @@ export default{async fetch(req,env){
    const depcatPool="ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ";
    const classifications=await Promise.all(holders.map(async h=>{
     const address=String(h.owner||h.address||"");
+    if(address==="11111111111111111111111111111111")return {...h,technical:true,nature:"PROGRAMME SOLANA",classificationReason:"Adresse du System Program Solana : compte technique, pas un détenteur individuel."};
     if(String(b.mint||"")===depcatMint&&[address,String(h.address||""),String(h.holderAccount||"")].includes(depcatPool))return {...h,technical:true,nature:"POOL DE LIQUIDITÉ PUMPSWAP",classificationReason:"Adresse de la pool PumpSwap DEPCAT confirmée par les données publiques du marché ; exclue des wallets individuels."};
     if(!address)return {...h,technical:false,nature:"INCONNU",classificationReason:"Adresse absente"};
     try{
@@ -143,15 +176,15 @@ D) SOCIAL — C'EST ESSENTIEL : analyse les publications X récupérées, le com
 E) SYNTHÈSE : verdict social séparé, verdict créateur, verdict wallets/détenteurs, puis verdict global À ÉVITER / ATTENDRE / CANDIDAT À ÉTUDIER. Un détenteur probablement individuel non classé de 20 % ou plus impose au minimum ATTENDRE ; 30 % ou plus impose À ÉVITER tant qu'il n'est pas clairement classé comme compte technique. La concentration reste un risque même si la nature est identifiée, sauf pool/burn confirmé.
 F) FORMAT : réponds en français, avec titres courts et tableaux ou listes très lisibles. Commence par un verdict global. Sépare FAITS, INDICES et INCONNU. Cite les adresses exactes quand utiles. N'invente aucune transaction, identité, statistique, publication, partenariat ou conclusion de fiabilité. Une page Solscan non chargée ne constitue pas un historique analysé. Pour chaque wallet de walletHistory, fournis obligatoirement son statut pré-calculé, sa nature si identifiable, et une justification courte basée sur les transactions réellement échantillonnées. Le statut pré-calculé est un indicateur de comportement observé, pas une garantie morale ou financière. Ne transforme jamais une donnée manquante en FIABLE. Si historySampled est inférieur à 3, conserve INDÉTERMINÉ. Si le statut est SUSPECT, explique précisément le signal mesuré. Si FIABLE, précise « aucun signal suspect détecté dans l'échantillon », jamais « wallet garanti fiable ». Mentionne les sources qui ont échoué et ce que cela empêche de conclure.`;
   const models=[
-   {id:"@cf/ibm-granite/granite-4.0-h-micro",timeout:11000,options:{}},
-   {id:"@cf/zai-org/glm-4.7-flash",timeout:9000,options:{reasoning_effort:"low"}},
-   {id:"@cf/google/gemma-4-26b-a4b-it",timeout:9000,options:{chat_template_kwargs:{enable_thinking:false}}}
+   {id:"@cf/ibm-granite/granite-4.0-h-micro",timeout:6000,options:{}},
+   {id:"@cf/zai-org/glm-4.7-flash",timeout:6000,options:{reasoning_effort:"low"}},
+   {id:"@cf/google/gemma-4-26b-a4b-it",timeout:6000,options:{chat_template_kwargs:{enable_thinking:false}}}
   ];
   let answer=null,used=null,errors=[];
   for(const config of (env.AI?models:[])){
    const model=config.id;
    try{
-    const z=await within(env.AI.run(model,{messages:[{role:"system",content:"Tu es un analyste de risque factuel, méthodique et prudent. N'invente jamais de données."},{role:"user",content:prompt}],max_tokens:900,temperature:0.15,...config.options}),config.timeout,"Délai du modèle dépassé");
+    const z=await within(env.AI.run(model,{messages:[{role:"system",content:"Tu es un analyste de risque factuel, méthodique et prudent. N'invente jamais de données."},{role:"user",content:prompt}],max_tokens:650,temperature:0.15,...config.options}),config.timeout,"Délai du modèle dépassé");
     const message=z?.choices?.[0]?.message;
     const candidate=message?.content??z?.response??z?.output_text??z?.result?.response??null;
     answer=typeof candidate==="string"?candidate:(Array.isArray(candidate)?candidate.map(x=>x?.text||"").join("\n"):null);
@@ -160,7 +193,10 @@ F) FORMAT : réponds en français, avec titres courts et tableaux ou listes trè
    }catch(e){errors.push(model+": "+String(e.message||e))}
   }
   const sourceStatus=sources.map(x=>({type:x.type,url:x.url,ok:!x.error,characters:x.content?.length||0,error:x.error||null}));
-  if(!answer)return reply({ok:false,mode:"classique",message:"Les modèles IA gratuits sont indisponibles ou leur quota est épuisé. Les données on-chain et les pages publiques restent disponibles, mais aucun verdict IA fiable n'a été produit.",sources:sourceStatus,walletHistory,coverage:{attempted:sources.length,read:sources.filter(x=>x.content).length,failed:sources.filter(x=>x.error).length,walletsInspected:walletHistory.length},errors},200,o);
+  if(!answer){
+   const report=buildClassiqueReport(b,onchain,walletHistory,sources);
+   return reply({ok:true,mode:"classique",model:"Règles déterministes + RPC Solana",analysis:report,message:"Les modèles IA gratuits n'ont pas répondu à temps. Un rapport automatique de secours a été généré à partir des seules données vérifiables ; aucun verdict social n'est inventé.",sources:sourceStatus,walletHistory,coverage:{attempted:sources.length,read:sources.filter(x=>x.content).length,failed:sources.filter(x=>x.error).length,walletsInspected:walletHistory.length},errors},200,o);
+  }
   return reply({ok:true,mode:"ia",model:used,analysis:answer,sources:sourceStatus,walletHistory,coverage:{attempted:sources.length,read:sources.filter(x=>x.content).length,failed:sources.filter(x=>x.error).length,walletsInspected:walletHistory.length}},200,o);
  }catch(e){return reply({error:e.message||"Erreur serveur"},400,o)}
 }};
