@@ -180,6 +180,66 @@ jobs:
           }
           if (localAudit.coverage?.walletsInspected !== localHistories.length) throw new Error('Local Worker v22 coverage counter mismatch');
           console.log('LOCAL WORKER v22 DEPCAT: PASS — real holders classified and wallet transaction history retrieved.');
+          console.log('DEPCAT wallet evidence detail:', JSON.stringify(localHistories.map(x => ({
+            address: x.address, role: x.role, status: x.status, historySampled: x.historySampled,
+            signatures: x.signatureCountReturned, transactionsFetched: x.transactionsFetched,
+            unavailable: x.transactionsUnavailable, tokenOutflows: x.tokenOutflowsInSample,
+            failed: x.failedTransactionsInSample, solIn: x.solInInSample, solOut: x.solOutInSample,
+            repeatedCounterparty: x.repeatedOutgoingCounterparty, reason: x.reason
+          }))));
+
+          // Cross-token live source test: BONK must also return holder classification and sampled history.
+          const localBonkMint = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
+          const localBonkResponse = await fetch('https://api.rugcheck.xyz/v1/tokens/' + localBonkMint + '/report');
+          if (!localBonkResponse.ok) throw new Error('Local Worker test: BONK RugCheck HTTP ' + localBonkResponse.status);
+          const localBonkReport = await localBonkResponse.json();
+          const localBonkTop = Array.isArray(localBonkReport.topHolders) ? localBonkReport.topHolders.slice(0, 20) : [];
+          if (localBonkTop.length < 10) throw new Error('Local Worker test: fewer than 10 real BONK holders');
+          const localBonkClassResponse = await localWorker.fetch(new Request('https://local.worker/classify-holders', {
+            method: 'POST', headers: { Origin: localOrigin, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mint: localBonkMint, holders: localBonkTop.map(h => ({
+              address: h.owner || h.address, owner: h.owner || '', holderAccount: h.address, pct: h.pct
+            })) })
+          }), {});
+          const localBonkClass = await localBonkClassResponse.json();
+          if (!localBonkClassResponse.ok || localBonkClass.classifications?.length !== localBonkTop.length) {
+            throw new Error('Local Worker test: BONK holder classification count mismatch');
+          }
+          const localBonkMap = new Map();
+          for (const x of localBonkClass.classifications) for (const k of [x.owner, x.address, x.holderAccount].filter(Boolean)) localBonkMap.set(k, x);
+          const localBonkHolders = localBonkTop.map(h => {
+            const c = localBonkMap.get(h.owner || h.address) || localBonkMap.get(h.address);
+            return { address: c?.owner || c?.address || h.owner || h.address, owner: c?.owner || h.owner || '',
+              holderAccount: h.address, pct: h.pct, technical: !!c?.technical,
+              classificationKnown: !!c?.technical || c?.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)',
+              nature: c?.nature || 'À VÉRIFIER', classificationReason: c?.classificationReason || '' };
+          });
+          const localBonkExpected = [...new Set([...(localBonkReport.creator ? [localBonkReport.creator] : []),
+            ...localBonkHolders.filter(h => !h.technical).map(h => h.address)].filter(Boolean))];
+          const localBonkAuditResponse = await localWorker.fetch(new Request('https://local.worker/', {
+            method: 'POST', headers: { Origin: localOrigin, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: localBonkMint, name: 'BONK', symbol: 'BONK',
+              onchain: { creator: localBonkReport.creator ? { address: localBonkReport.creator } : null,
+                topHolders: localBonkHolders }, urls: [] })
+          }), {});
+          const localBonkAudit = await localBonkAuditResponse.json();
+          const localBonkHistories = Array.isArray(localBonkAudit.walletHistory) ? localBonkAudit.walletHistory : [];
+          const localBonkReturned = new Set(localBonkHistories.map(x => x.address));
+          const localBonkMissing = localBonkExpected.filter(x => !localBonkReturned.has(x));
+          const localBonkSampled = localBonkHistories.filter(x => Number(x.historySampled || 0) > 0).length;
+          console.log('LOCAL WORKER v22 BONK INTEGRATION:', JSON.stringify({
+            topHoldersReceived: localBonkTop.length, classificationsReturned: localBonkClass.classifications.length,
+            technical: localBonkClass.classifications.filter(x => x.technical).length,
+            individual: localBonkClass.classifications.filter(x => x.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)').length,
+            unresolved: localBonkClass.classifications.filter(x => !x.technical && x.nature !== 'WALLET INDIVIDUEL (COMPTE SYSTEME)').length,
+            expectedWalletAudits: localBonkExpected.length, returnedWalletAudits: localBonkHistories.length,
+            missing: localBonkMissing, sampledWithTransactions: localBonkSampled,
+            statuses: localBonkHistories.map(x => x.status)
+          }));
+          if (!localBonkAuditResponse.ok || localBonkMissing.length || localBonkHistories.length !== localBonkExpected.length || !localBonkSampled) {
+            throw new Error('Local Worker v22 BONK integration failed: real holder wallet history is incomplete');
+          }
+          console.log('LOCAL WORKER v22 BONK: PASS — second token audited with real transaction history.');
 
           const workerCandidates = [
             'https://solana-meme-scout-642.jrjnzd55c4.workers.dev',
