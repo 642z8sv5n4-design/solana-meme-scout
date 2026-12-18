@@ -123,7 +123,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-10"},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-11"},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const probes=await Promise.all(RPC_ENDPOINTS.map(async endpoint=>{
    const started=Date.now();
@@ -136,7 +136,7 @@ export default{async fetch(req,env){
    }catch(e){return {endpoint,ok:false,error:String(e.message||e),latencyMs:Date.now()-started}}
   }));
   const ok=probes.some(x=>x.ok);
-  return reply({ok,version:"meme-scout-20261218-10",probes},ok?200:503,o);
+  return reply({ok,version:"meme-scout-20261218-11",probes},ok?200:503,o);
  }
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
