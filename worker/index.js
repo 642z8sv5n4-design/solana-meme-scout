@@ -235,8 +235,8 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
      const source=String(info.source||info.authority||""),destination=String(info.destination||"");
      const authority=String(info.authority||"");
      const sourceOwner=resolveOwner(source),destinationOwner=resolveOwner(destination);
-     if((sourceOwner===x.walletAddress||authority===x.walletAddress)&&destination)directTransfers.push({direction:"SORTANT",counterparty:destinationOwner,tokenAccountCounterparty:destination!==destinationOwner?destination:null,asset:info.mint||"SOL",amount:info.tokenAmount?.uiAmountString||info.amount||info.lamports||null});
-     if(destinationOwner===x.walletAddress&&source)directTransfers.push({direction:"ENTRANT",counterparty:sourceOwner,tokenAccountCounterparty:source!==sourceOwner?source:null,asset:info.mint||"SOL",amount:info.tokenAmount?.uiAmountString||info.amount||info.lamports||null});
+     if((sourceOwner===x.walletAddress||authority===x.walletAddress)&&destination)directTransfers.push({signature:sig.signature,direction:"SORTANT",counterparty:destinationOwner,tokenAccountCounterparty:destination!==destinationOwner?destination:null,asset:info.mint||"SOL",amount:info.tokenAmount?.uiAmountString||info.amount||info.lamports||null});
+     if(destinationOwner===x.walletAddress&&source)directTransfers.push({signature:sig.signature,direction:"ENTRANT",counterparty:sourceOwner,tokenAccountCounterparty:source!==sourceOwner?source:null,asset:info.mint||"SOL",amount:info.tokenAmount?.uiAmountString||info.amount||info.lamports||null});
     }
    }
    const idx=keys.indexOf(x.walletAddress);if(idx>=0){const d=((tx.meta.postBalances?.[idx]||0)-(tx.meta.preBalances?.[idx]||0))/1e9;if(d>0)solIn+=d;else solOut+=Math.abs(d)}
@@ -248,9 +248,12 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
   const counterpartiesTop=Object.entries(counterparties).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([a,count])=>({address:a,count}));
   const oldest=list.length?list[list.length-1].blockTime:null,newest=list[0]?.blockTime||null;
   const usable=txs.filter((tx,i)=>!!tx?.meta&&!sample[i]?.err&&!tx.meta.err).length;
-  const outgoingCounts={};
-  for(const t of directTransfers.filter(t=>t.direction==="SORTANT"))outgoingCounts[t.counterparty]=(outgoingCounts[t.counterparty]||0)+1;
-  const repeatedTransfers=Object.entries(outgoingCounts).some(([address,n])=>n>=2&&address!==x.walletAddress);
+  const outgoingSignatures=new Map();
+  for(const t of directTransfers.filter(t=>t.direction==="SORTANT"&&t.counterparty!==x.walletAddress)){
+   if(!outgoingSignatures.has(t.counterparty))outgoingSignatures.set(t.counterparty,new Set());
+   outgoingSignatures.get(t.counterparty).add(t.signature||("event-"+outgoingSignatures.get(t.counterparty).size));
+  }
+  const repeatedTransfers=[...outgoingSignatures.values()].some(signatures=>signatures.size>=2);
   const unavailableTransactions=txs.filter(v=>!v).length;
   const assessment=assessWalletBehavior({usableTransactions:usable,failedTransactions:failed,unavailableTransactions,tokenOutflows:tokenOut,solIn,solOut,repeatedOutgoingCounterparty:repeatedTransfers});
   const data={...safeX,address:x.walletAddress,holderAccount:x.tokenAccount?x.address:(x.holderAccount||null),holderMint:x.holderMint||null,accountOwner:x.accountOwner,executable:x.executable,technicalAccount:false,accountKind:x.accountOwner==="11111111111111111111111111111111"?"WALLET_SYSTEM":"WALLET",signatureCountReturned:list.length,historySampled:usable,transactionsFetched:txs.filter(Boolean).length,failedTransactionsInSample:failed,firstObservedTimestamp:oldest,lastObservedTimestamp:newest,tokenInflowsInSample:tokenIn,tokenOutflowsInSample:tokenOut,solInInSample:Number(solIn.toFixed(4)),solOutInSample:Number(solOut.toFixed(4)),frequentCounterparties:counterpartiesTop,programs:Object.entries(programs).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([program,count])=>({program,count})),transactionsUnavailable:unavailableTransactions,directTransfers:directTransfers.slice(0,20),fundingSourcesInSample:[...new Set(directTransfers.filter(t=>t.direction==="ENTRANT").map(t=>t.counterparty))].slice(0,8),repeatedOutgoingCounterparty:repeatedTransfers};
