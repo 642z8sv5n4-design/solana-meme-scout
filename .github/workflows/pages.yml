@@ -368,7 +368,7 @@ jobs:
                 const health = await fetch(candidate + '/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(5000) });
                 const healthData = await health.json();
                 console.log('Worker health candidate:', candidate, 'attempt', attempt + 1, health.status, JSON.stringify(healthData));
-                if (health.ok && healthData.version === 'meme-scout-20261218-58') { workerBase = candidate; workerVersion = healthData.version; break; }
+                if (health.ok && healthData.version === 'meme-scout-20261218-59') { workerBase = candidate; workerVersion = healthData.version; break; }
               } catch (e) { console.log('Worker candidate unavailable:', candidate, String(e)); }
               if (attempt < 9) await new Promise(resolve => setTimeout(resolve, 3000));
             }
@@ -388,7 +388,7 @@ jobs:
           if (worker.status !== 200 || allowed !== 'https://642z8sv5n4-design.github.io') throw new Error('Cloudflare Worker CORS/preflight failed: HTTP ' + worker.status + ', origin=' + allowed);
           console.log('Cloudflare Worker: CORS preflight passed');
           console.log('Running live regression checks against Worker v43 only.');
-          if (workerVersion === 'meme-scout-20261218-58') {
+          if (workerVersion === 'meme-scout-20261218-59') {
           const knownPool = 'ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ';
           const poolCheckResponse = await fetch(workerBase + '/classify-holders', {
             method: 'POST',
