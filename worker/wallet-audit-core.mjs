@@ -14,14 +14,33 @@ export function assessWalletBehavior(input = {}) {
   if (abnormalSolOut) signals.push("sorties SOL anormalement élevées (" + solOut.toFixed(3) + " SOL)");
   if (repeatedTransfers) signals.push("transferts sortants répétés vers la même adresse");
   if (linkedToSuspect) signals.push("lien de transfert direct avec un wallet déjà classé SUSPECT");
-  if (signals.length) return { status: "SUSPECT", reason: "Signal(s) transactionnel(s) à risque observé(s) : " + signals.join(" ; ") + "." };
-  if (usable >= 5 && failed === 0 && unavailable === 0 && tokenOut <= 1) return { status: "FIABLE", reason: "Historique de " + usable + " transactions exploitables examiné : aucun signal suspect détecté dans cet échantillon. Ce n'est pas une garantie." };
+  const confidencePct = Math.max(0, Math.min(95, usable * 15 - unavailable * 10 - failed * 5));
+  if (signals.length) return {
+    status: "SUSPECT",
+    reliabilityScore: Math.max(5, Math.min(49, 45 - signals.length * 10)),
+    confidencePct,
+    scoreMeaning: "Score heuristique de comportement observé, pas une probabilité de fraude.",
+    reason: "Signal(s) transactionnel(s) à risque observé(s) : " + signals.join(" ; ") + "."
+  };
+  if (usable >= 5 && failed === 0 && unavailable === 0 && tokenOut <= 1) return {
+    status: "FIABLE",
+    reliabilityScore: Math.min(95, 70 + Math.max(0, usable - 5) * 2),
+    confidencePct,
+    scoreMeaning: "Aucun signal suspect détecté dans l'échantillon ; ce score heuristique ne garantit pas la fiabilité future.",
+    reason: "Historique de " + usable + " transactions exploitables examiné : aucun signal suspect détecté dans cet échantillon. Ce n'est pas une garantie."
+  };
   const missing = [];
   if (usable < 5) missing.push(usable + " transaction(s) exploitable(s), 5 nécessaires pour conclure");
   if (failed) missing.push(failed + " transaction(s) échouée(s)");
   if (unavailable) missing.push(unavailable + " transaction(s) non récupérée(s) : historique incomplet");
   if (tokenOut === 1) missing.push("une sortie du token observée, contexte insuffisant");
-  return { status: "INDÉTERMINÉ", reason: "Données insuffisantes ou ambiguës : " + (missing.join(" ; ") || "historique incomplet") + "." };
+  return {
+    status: "INDÉTERMINÉ",
+    reliabilityScore: 50,
+    confidencePct,
+    scoreMeaning: "50/100 est une valeur neutre faute de preuves suffisantes ; ce n'est pas une validation du wallet.",
+    reason: "Données insuffisantes ou ambiguës : " + (missing.join(" ; ") || "historique incomplet") + "."
+  };
 }
 
 export function walletHistoryAddresses(prepared = []) {
