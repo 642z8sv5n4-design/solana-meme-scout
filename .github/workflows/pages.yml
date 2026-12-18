@@ -494,7 +494,7 @@ jobs:
             const top = Array.isArray(hj.topHolders) ? hj.topHolders.slice(0, 100) : [];
             if (!hr.ok || top.length < 10) throw new Error(token.name + ': Solana RPC top-holder endpoint returned only ' + top.length + ' holders: ' + JSON.stringify(hj).slice(0, 500));
             if (top.some(h => !h.address || !Number.isFinite(Number(h.pct)) || Number(h.pct) <= 0)) throw new Error(token.name + ': invalid RPC top-holder record');
-            console.log(token.name + ' RPC top 20:', JSON.stringify({ count: top.length, source: hj.source, first: top[0] }));
+            console.log(token.name + ' RPC top 20:', JSON.stringify({ count: top.length, source: hj.source, rankingComplete: hj.rankingComplete, totalTokenAccounts: hj.totalTokenAccounts, scannedTokenAccounts: hj.scannedTokenAccounts, uniqueOwners: hj.uniqueOwners, unresolvedTokenAccounts: hj.unresolvedTokenAccounts, pagesScanned: hj.pagesScanned, coverageNote: hj.coverageNote, first: top[0] }));
             const rr = await fetch('https://api.rugcheck.xyz/v1/tokens/' + token.mint + '/report');
             const report = rr.ok ? await rr.json() : {};
             const cr = await fetch(workerBase + '/classify-holders', {
