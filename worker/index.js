@@ -283,7 +283,9 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
  const stillMissing=transactionRequests.filter(call=>!transactionMap.get(call.id));
  // Bounded individual fallback: sample missing signatures evenly across all wallets.
  // Avoid hundreds of sequential provider retries turning one token audit into a timeout.
- const fallbackCalls=stillMissing;
+ const maxIndividualFallback=60;
+ const fallbackCalls=stillMissing.length<=maxIndividualFallback?stillMissing:
+  Array.from({length:maxIndividualFallback},(_,i)=>stillMissing[Math.floor(i*(stillMissing.length-1)/(maxIndividualFallback-1))]);
  const individualResults=await mapLimit(fallbackCalls,10,async call=>{
   try{return {id:call.id,tx:await rpcFastFallback("getTransaction",call.params,heliusEndpoint),error:null}}
   catch(e){return {id:call.id,tx:null,error:String(e.message||e)}}
