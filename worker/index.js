@@ -159,18 +159,27 @@ async function inspectWallets(targets,mint){
    }
   }
  }
- return prepared.map(x=>{
+ const results=prepared.map(x=>{
   const address=x.walletAddress||x.address;
   const {initialAccount,account,systemProgram,...safeX}=x;
   if(x.systemProgram)return {...safeX,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:"PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Adresse du System Program Solana : compte technique, pas un wallet individuel."};
   if(x.technical)return {...safeX,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:x.executable?"PROGRAMME":"COMPTE_GÉRÉ_PAR_PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Compte détenu ou exécuté par un programme Solana ; exclu du classement des wallets individuels."};
   const list=signatureMap.get(x.walletAddress)||[],sample=list.slice(0,5);
   const txs=sample.map(sig=>transactionMap.get(transactionIds.get(sig.signature))||null);
-  let tokenIn=0,tokenOut=0,solIn=0,solOut=0,failed=0;const counterparties={},programs={};
+  let tokenIn=0,tokenOut=0,solIn=0,solOut=0,failed=0;const counterparties={},programs={},directTransfers=[];
   for(let i=0;i<sample.length;i++){
    const sig=sample[i],tx=txs[i];if(sig.err)failed++;if(!tx?.meta)continue;
    const keys=(tx.transaction?.message?.accountKeys||[]).map(k=>typeof k==="string"?k:k.pubkey);
-   for(const ins of (tx.transaction?.message?.instructions||[])){const pid=ins.programId;if(pid)programs[pid]=(programs[pid]||0)+1}
+   const instructions=[...(tx.transaction?.message?.instructions||[]),...((tx.meta.innerInstructions||[]).flatMap(g=>g.instructions||[]))];
+   for(const ins of instructions){
+    const pid=ins.programId;if(pid)programs[pid]=(programs[pid]||0)+1;
+    const info=ins.parsed?.info,type=String(ins.parsed?.type||"").toLowerCase();
+    if(info&&(type==="transfer"||type==="transferchecked"||type==="transfer_checked")){
+     const source=String(info.source||info.authority||""),destination=String(info.destination||"");
+     if(source===x.walletAddress&&destination)directTransfers.push({direction:"SORTANT",counterparty:destination,asset:info.mint||"SOL",amount:info.tokenAmount?.uiAmountString||info.amount||info.lamports||null});
+     if(destination===x.walletAddress&&source)directTransfers.push({direction:"ENTRANT",counterparty:source,asset:info.mint||"SOL",amount:info.tokenAmount?.uiAmountString||info.amount||info.lamports||null});
+    }
+   }
    const idx=keys.indexOf(x.walletAddress);if(idx>=0){const d=((tx.meta.postBalances?.[idx]||0)-(tx.meta.preBalances?.[idx]||0))/1e9;if(d>0)solIn+=d;else solOut+=Math.abs(d)}
    for(const k of keys){if(k&&k!==x.walletAddress)counterparties[k]=(counterparties[k]||0)+1}
    const before=(tx.meta.preTokenBalances||[]).filter(v=>v.mint===mint&&v.owner===x.walletAddress).reduce((s,v)=>s+Number(v.uiTokenAmount?.uiAmountString||0),0);
@@ -179,13 +188,37 @@ async function inspectWallets(targets,mint){
   }
   const counterpartiesTop=Object.entries(counterparties).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([a,count])=>({address:a,count}));
   const oldest=list.length?list[list.length-1].blockTime:null,newest=list[0]?.blockTime||null;
-  const sufficient=txs.filter(Boolean).length>=5;
-  const suspicious=(failed>=2&&tokenOut>=2)||(tokenOut>=3&&solOut>Math.max(solIn*5,5)&&sample.length>=3);
-  const data={...safeX,address:x.walletAddress,holderAccount:x.tokenAccount?x.address:(x.holderAccount||null),holderMint:x.holderMint||null,accountOwner:x.accountOwner,executable:x.executable,technicalAccount:false,accountKind:x.accountOwner==="11111111111111111111111111111111"?"WALLET_SYSTEM":"WALLET",signatureCountReturned:list.length,historySampled:txs.filter(Boolean).length,failedTransactionsInSample:failed,firstObservedTimestamp:oldest,lastObservedTimestamp:newest,tokenInflowsInSample:tokenIn,tokenOutflowsInSample:tokenOut,solInInSample:Number(solIn.toFixed(4)),solOutInSample:Number(solOut.toFixed(4)),frequentCounterparties:counterpartiesTop,programs:Object.entries(programs).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([program,count])=>({program,count})),transactionsUnavailable:txs.filter(v=>!v).length};
-  data.status=suspicious?"SUSPECT":(sufficient&&failed===0&&tokenOut<=1?"FIABLE":"INDÉTERMINÉ");
-  data.reason=suspicious?"Signaux convergents dans l’échantillon : échecs et sorties de tokens répétées, ou sorties de tokens accompagnées de sorties SOL nettement supérieures aux entrées.":(sufficient&&failed===0&&tokenOut<=1?"Aucun signal suspect détecté dans les 5 transactions examinées ; cela ne garantit pas la fiabilité.":(signatureError||transactionError||accountError?"Analyse partielle : "+[accountError,signatureError,transactionError].filter(Boolean).join(" ; "):"Historique insuffisant ou ambigu : moins de 5 transactions exploitables."));
+  const usable=txs.filter(Boolean).length;
+  const sufficient=usable>=5;
+  const repeatedSales=tokenOut>=2;
+  const repeatedFailures=failed>=2;
+  const abnormalSolOut=solOut>=5&&solOut>Math.max(solIn*4,2);
+  const outgoingCounts={};
+  for(const t of directTransfers.filter(t=>t.direction==="SORTANT"))outgoingCounts[t.counterparty]=(outgoingCounts[t.counterparty]||0)+1;
+  const repeatedTransfers=Object.values(outgoingCounts).some(n=>n>=2);
+  const suspicious=repeatedSales||repeatedFailures||abnormalSolOut;
+  const data={...safeX,address:x.walletAddress,holderAccount:x.tokenAccount?x.address:(x.holderAccount||null),holderMint:x.holderMint||null,accountOwner:x.accountOwner,executable:x.executable,technicalAccount:false,accountKind:x.accountOwner==="11111111111111111111111111111111"?"WALLET_SYSTEM":"WALLET",signatureCountReturned:list.length,historySampled:txs.filter(Boolean).length,failedTransactionsInSample:failed,firstObservedTimestamp:oldest,lastObservedTimestamp:newest,tokenInflowsInSample:tokenIn,tokenOutflowsInSample:tokenOut,solInInSample:Number(solIn.toFixed(4)),solOutInSample:Number(solOut.toFixed(4)),frequentCounterparties:counterpartiesTop,programs:Object.entries(programs).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([program,count])=>({program,count})),transactionsUnavailable:txs.filter(v=>!v).length,directTransfers:directTransfers.slice(0,20),repeatedOutgoingCounterparty:repeatedTransfers};
+  data.status=suspicious?"SUSPECT":(sufficient&&failed===0&&tokenOut<=1&&!abnormalSolOut&&!repeatedTransfers?"FIABLE":"INDÉTERMINÉ");
+  data.reason=suspicious?"Signal suspect observé : "+[repeatedSales?"sorties répétées du token ("+tokenOut+")":"",repeatedFailures?"transactions échouées répétées ("+failed+")":"",abnormalSolOut?"sorties SOL nettement supérieures aux entrées ("+solOut.toFixed(3)+" SOL sortants)":""].filter(Boolean).join(" ; ")+".":(data.status==="FIABLE"?"Aucun signal suspect détecté dans les "+usable+" transactions examinées ; cela ne garantit pas la fiabilité.":(repeatedTransfers?"Transferts répétés vers un même portefeuille : lien à examiner ; fiabilité non établie.":(signatureError||transactionError||accountError?"Analyse partielle : "+[accountError,signatureError,transactionError].filter(Boolean).join(" ; "):"Historique insuffisant ou ambigu : "+usable+" transactions exploitables ; statut INDÉTERMINÉ.")));
   return data;
  });
+ const audited=new Set(results.filter(w=>!w.technicalAccount).map(w=>w.address));
+ for(const w of results){
+  const linked=(w.directTransfers||[]).filter(t=>audited.has(t.counterparty)&&t.counterparty!==w.address);
+  const outgoing=linked.filter(t=>t.direction==="SORTANT");
+  const incoming=linked.filter(t=>t.direction==="ENTRANT");
+  w.linksToOtherAuditedWallets=[...new Set(linked.map(t=>t.counterparty))];
+  w.transfersToOtherAuditedWallets=outgoing.length;
+  w.transfersFromOtherAuditedWallets=incoming.length;
+  if(w.status==="FIABLE"&&(outgoing.length||incoming.length)){
+   w.status="INDÉTERMINÉ";
+   w.reason="Lien de transfert observé avec un autre wallet du top détenteurs ; ce lien doit être examiné avant de conclure à la fiabilité.";
+  }
+ }
+ for(const w of results){
+  if(w.status==="FIABLE"&&w.historySampled<5){w.status="INDÉTERMINÉ";w.reason="Moins de 5 transactions exploitables : données insuffisantes."}
+ }
+ return results;
 }
 async function within(promise,ms,label){let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label)),ms)})])}finally{clearTimeout(timer)}}
 async function mapLimit(items,limit,fn){const out=new Array(items.length);let next=0;await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{while(true){const i=next++;if(i>=items.length)return;out[i]=await fn(items[i],i)}}));return out}
@@ -228,7 +261,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-16"},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-17"},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const probes=await Promise.all(RPC_ENDPOINTS.map(async endpoint=>{
    const started=Date.now();let slotOk=false,batchSupported=false,slot=null,error=null;
@@ -251,7 +284,7 @@ export default{async fetch(req,env){
    return {endpoint,ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error};
   }));
   const ok=probes.some(x=>x.batchSupported);
-  return reply({ok,version:"meme-scout-20261218-16",probes},ok?200:503,o);
+  return reply({ok,version:"meme-scout-20261218-17",probes},ok?200:503,o);
  }
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
