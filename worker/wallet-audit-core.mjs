@@ -143,9 +143,11 @@ export function walletIndicatorCoverage(wallets = [], marketCapUsd = null) {
   const holders = (wallets || []).filter(w => w?.role === "DÉTENTEUR" && !w.technicalAccount);
   const evidenced = holders.filter(w => Number(w.historySampled || 0) >= 3);
   const highCap = Number(marketCapUsd) >= 2_000_000;
-  const targetHolders = highCap ? 20 : holders.length;
-  // For >= $2M tokens, the target is always 10 of the 20 intended holders.
-  // Do not let 2/2 resolved wallets falsely appear as 100% of the required sample.
+  // Coverage is measured against the configured Top 10 / Top 20 target,
+  // not merely against wallets that happened to resolve successfully.
+  const targetHolders = walletHolderLimit(marketCapUsd);
+  // For >= $2M tokens, at least 10 of the intended 20 holders must have
+  // three usable transactions. Partial resolution must not inflate coverage.
   const pct = targetHolders ? Math.round(evidenced.length / targetHolders * 100) : 0;
   const actualPercent = holders.length ? Math.round(evidenced.length / holders.length * 100) : 0;
   return {
