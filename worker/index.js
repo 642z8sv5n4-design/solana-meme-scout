@@ -59,9 +59,10 @@ async function rpcRequest(endpoint,body){
  }
  throw last||Error("RPC indisponible");
 }
-async function rpc(method,params){
+function rpcOrder(heliusEndpoint){const endpoints=[...(heliusEndpoint?[heliusEndpoint]:[]),...RPC_ENDPOINTS];return [...(rpcPreferredEndpoint&&endpoints.includes(rpcPreferredEndpoint)?[rpcPreferredEndpoint]:[]),...endpoints.filter(x=>x!==rpcPreferredEndpoint)];}
+async function rpc(method,params,heliusEndpoint=null){
  let last="RPC indisponible";
- const order=[...(rpcPreferredEndpoint?[rpcPreferredEndpoint]:[]),...RPC_ENDPOINTS.filter(x=>x!==rpcPreferredEndpoint)];
+ const order=rpcOrder(heliusEndpoint);
  for(const endpoint of order){
   try{
    const j=await rpcRequest(endpoint,{jsonrpc:"2.0",id:1,method,params});
@@ -72,10 +73,10 @@ async function rpc(method,params){
  }
  throw Error(last);
 }
-async function rpcBatch(calls){
+async function rpcBatch(calls,heliusEndpoint=null){
  if(!calls.length)return [];
  let last="RPC batch indisponible";
- const order=[...(rpcPreferredEndpoint?[rpcPreferredEndpoint]:[]),...RPC_ENDPOINTS.filter(x=>x!==rpcPreferredEndpoint)];
+ const order=rpcOrder(heliusEndpoint);
  const out=new Array(calls.length).fill(null);
  let pending=calls.map((call,index)=>({call,index}));
  for(const endpoint of order){
@@ -100,7 +101,7 @@ async function rpcBatch(calls){
  if(pending.length&&out.every(x=>x==null))throw Error(last);
  return out;
 }
-async function inspectWallets(targets,mint){
+async function inspectWallets(targets,mint,heliusEndpoint=null){
  const tokenPrograms=["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
  const addresses=[...new Set(targets.map(x=>x.address).filter(x=>typeof x==="string"&&x))];
  const accountMap=new Map();let accountError=null;
@@ -109,7 +110,7 @@ async function inspectWallets(targets,mint){
   for(let i=0;i<list.length;i+=10){
    const chunk=list.slice(i,i+10);
    try{
-    const result=await rpc("getMultipleAccounts",[chunk,{encoding:"jsonParsed",commitment:"confirmed"}]);
+    const result=await rpc("getMultipleAccounts",[chunk,{encoding:"jsonParsed",commitment:"confirmed"}],heliusEndpoint);
     (result?.value||[]).forEach((v,j)=>out.set(chunk[j],v||null));
    }catch(e){accountError=accountError||String(e.message||e);chunk.forEach(x=>out.set(x,undefined))}
   }
@@ -141,11 +142,11 @@ async function inspectWallets(targets,mint){
   const chunk=walletAddresses.slice(i,i+10);
   const calls=chunk.map((address,j)=>({jsonrpc:"2.0",id:"sig-"+i+"-"+j,method:"getSignaturesForAddress",params:[address,{limit:25,commitment:"confirmed"}]}));
   try{
-   const results=await rpcBatch(calls);
+   const results=await rpcBatch(calls,heliusEndpoint);
    for(let j=0;j<chunk.length;j++){
     let list=Array.isArray(results[j])?results[j]:[];
     if(!list.length){
-     try{const single=await rpc("getSignaturesForAddress",[chunk[j],{limit:25,commitment:"confirmed"}]);if(Array.isArray(single))list=single}
+     try{const single=await rpc("getSignaturesForAddress",[chunk[j],{limit:25,commitment:"confirmed"}],heliusEndpoint);if(Array.isArray(single))list=single}
      catch(e){signatureError=signatureError||String(e.message||e)}
     }
     signatureMap.set(chunk[j],list);
@@ -153,7 +154,7 @@ async function inspectWallets(targets,mint){
   }catch(e){
    signatureError=signatureError||String(e.message||e);
    for(const address of chunk){
-    try{const list=await rpc("getSignaturesForAddress",[address,{limit:25,commitment:"confirmed"}]);signatureMap.set(address,Array.isArray(list)?list:[])}
+    try{const list=await rpc("getSignaturesForAddress",[address,{limit:25,commitment:"confirmed"}],heliusEndpoint);signatureMap.set(address,Array.isArray(list)?list:[])}
     catch(err){signatureError=signatureError||String(err.message||err);signatureMap.set(address,[])}
    }
   }
@@ -173,7 +174,7 @@ async function inspectWallets(targets,mint){
  for(let i=0;i<transactionRequests.length;i+=10){
   const chunk=transactionRequests.slice(i,i+10);
   try{
-   const results=await rpcBatch(chunk);
+   const results=await rpcBatch(chunk,heliusEndpoint);
    for(let j=0;j<chunk.length;j++){
     const tx=results[j]||null;
     if(!tx)transactionError=transactionError||"Une ou plusieurs transactions sont indisponibles via le RPC";
@@ -297,9 +298,12 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-23"},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-24",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
-  const probes=await Promise.all(RPC_ENDPOINTS.map(async endpoint=>{
+  const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
+  const probeList=[...RPC_ENDPOINTS.map(endpoint=>({endpoint,label:endpoint})),...(heliusEndpoint?[{endpoint:heliusEndpoint,label:"Helius (clé configurée)"}]:[])];
+  const probes=await Promise.all(probeList.map(async provider=>{
+   const endpoint=provider.endpoint;
    const started=Date.now();let slotOk=false,batchSupported=false,slot=null,error=null;
    try{
     const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"getSlot",params:[]}),signal:AbortSignal.timeout(6500)});
@@ -317,15 +321,16 @@ export default{async fetch(req,env){
     const data=await batch.json();
     batchSupported=Array.isArray(data)&&data.some(x=>x.id==="probe-slot"&&typeof x.result==="number")&&data.some(x=>x.id==="probe-version"&&x.result);
    }catch(e){error=(error?error+" ; ":"")+"Batch : "+String(e.message||e)}
-   return {endpoint,ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error};
+   return {endpoint:provider.label,ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error};
   }));
   const ok=probes.some(x=>x.batchSupported);
-  return reply({ok,version:"meme-scout-20261218-23",probes},ok?200:503,o);
+  return reply({ok,version:"meme-scout-20261218-24",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
  }
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
  try{
   const b=await req.json();
+  const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   if(new URL(req.url).pathname==="/classify-holders"){
    const holders=Array.isArray(b.holders)?b.holders.slice(0,20):[];
    const depcatMint="B4v7fATuSdtNsJximsbLXZ5wMenSvujfED71xe5ZxrPk";
@@ -339,7 +344,7 @@ export default{async fetch(req,env){
     for(let i=0;i<addresses.length;i+=10){
      const chunk=addresses.slice(i,i+10);
      try{
-      const result=await rpc("getMultipleAccounts",[chunk,{encoding:"jsonParsed",commitment:"confirmed"}]);
+      const result=await rpc("getMultipleAccounts",[chunk,{encoding:"jsonParsed",commitment:"confirmed"}],heliusEndpoint);
       const values=result?.value||[];
       chunk.forEach((address,j)=>out.set(address,values[j]||null));
      }catch(e){
@@ -396,7 +401,7 @@ export default{async fetch(req,env){
    if(address&&!walletTargets.some(x=>x.address===address))walletTargets.push({role:"DÉTENTEUR",address,pct:h.pct??null,holderAccount:h.holderAccount||null});
   }
   const [walletHistory,sources]=await Promise.all([
-   within(inspectWallets(walletTargets.slice(0,21),String(b.token||"")),120000,"Audit groupé des wallets trop long"),
+   within(inspectWallets(walletTargets.slice(0,21),String(b.token||""),heliusEndpoint),120000,"Audit groupé des wallets trop long"),
    Promise.all(urls.map(async x=>{
     try{return{...x,content:await within(readPage(x.url),7000,"Lecture de source trop longue")}}catch(e){return{...x,error:String(e.message||e)}}
    }))
