@@ -31,6 +31,8 @@ async function readPage(raw){
 // Keep the fallback set deliberately small: every provider attempt consumes a
 // Cloudflare Worker subrequest. Helius remains first when its secret is configured.
 const RPC_ENDPOINTS=[
+ // This public endpoint passed live single + JSON-RPC batch checks from the CI runner.
+ "https://moltnode.ag/solana",
  "https://api.mainnet.solana.com",
  "https://solana-rpc.publicnode.com"
 ];
