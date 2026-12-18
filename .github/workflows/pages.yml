@@ -538,7 +538,7 @@ jobs:
               const returned = new Set(histories.map(x => x.address));
               const missing = expected.filter(x => !returned.has(x));
               const sampled = histories.filter(x => Number(x.historySampled || 0) > 0).length;
-              const qualified = qualifiedHolderCoverage(auditHolders, histories, marketCapUsd);
+              const qualified = qualifiedHolderCoverage(targetHolders, histories, marketCapUsd);
               console.log(token.name + ' wallet-history audit:', JSON.stringify({ expected: expected.length, returned: histories.length,
                 missing, sampledWithTransactions: sampled, qualifiedHolderCoverage: qualified, statuses: histories.map(x => x.status) }));
               console.log(token.name + ' per-wallet evidence:', JSON.stringify(histories.map(w => ({
