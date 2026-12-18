@@ -209,6 +209,17 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
   }
   if(!recovered)break;
  }
+ // Dernier recours ciblé : certains RPC répondent avec des lots incomplets
+ // sans erreur, alors que getTransaction individuel retrouve bien l'archive.
+ const stillMissing=transactionRequests.filter(call=>!transactionMap.get(call.id));
+ const individualResults=await mapLimit(stillMissing,6,async call=>{
+  try{return {id:call.id,tx:await rpc("getTransaction",call.params,heliusEndpoint),error:null}}
+  catch(e){return {id:call.id,tx:null,error:String(e.message||e)}}
+ });
+ for(const result of individualResults){
+  if(result.tx)transactionMap.set(result.id,result.tx);
+  else if(result.error)transactionError=transactionError||result.error;
+ }
  const results=prepared.map(x=>{
   const address=x.walletAddress||x.address;
   const {initialAccount,account,systemProgram,...safeX}=x;
