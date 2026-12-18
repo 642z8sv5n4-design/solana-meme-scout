@@ -50,6 +50,15 @@ assert.deepEqual(repeatedSuspectOutgoingLinks([
   { direction: "SORTANT", counterparty: "suspect" },
   { direction: "SORTANT", counterparty: "suspect" }
 ], suspectStatuses, 3), ["suspect"]);
+
+assert.deepEqual(repeatedSuspectOutgoingLinks([
+  { signature: "same-tx", direction: "SORTANT", counterparty: "suspect" },
+  { signature: "same-tx", direction: "SORTANT", counterparty: "suspect" }
+], suspectStatuses, 5), []);
+assert.deepEqual(repeatedSuspectOutgoingLinks([
+  { signature: "tx-one", direction: "SORTANT", counterparty: "suspect" },
+  { signature: "tx-two", direction: "SORTANT", counterparty: "suspect" }
+], suspectStatuses, 5), ["suspect"]);
 console.log("PASS lien suspect : deux sorties répétées + historique exploitable requis");
 
 console.log("Tous les tests unitaires de comportement wallet sont réussis :", cases.length + 3);
