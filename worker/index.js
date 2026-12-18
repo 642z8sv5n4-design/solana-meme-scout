@@ -20,7 +20,7 @@ async function rpc(method,params){
  let last="RPC indisponible";
  for(const endpoint of ["https://api.mainnet-beta.solana.com","https://solana-rpc.publicnode.com"]){
   try{
-   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(12000)});
+   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(7000)});
    if(!r.ok)throw Error("HTTP "+r.status);
    const j=await r.json();if(j.error)throw Error(j.error.message||"Erreur RPC");
    return j.result;
@@ -58,7 +58,7 @@ async function inspectWallet(address,mint){
   const oldest=list.length?list[list.length-1].blockTime:null,newest=list[0]?.blockTime||null;
   const data={address,accountOwner:account?.value?.owner||null,executable:account?.value?.executable??null,solBalance:(balance?.value??0)/1e9,signatureCountReturned:list.length,historySampled:txs.filter(Boolean).length,failedTransactionsInSample:failed,firstObservedTimestamp:oldest,lastObservedTimestamp:newest,tokenInflowsInSample:tokenIn,tokenOutflowsInSample:tokenOut,solInInSample:Number(solIn.toFixed(4)),solOutInSample:Number(solOut.toFixed(4)),frequentCounterparties:counterpartiesTop,programs:Object.entries(programs).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([program,count])=>({program,count})),transactionsUnavailable:txs.filter(x=>!x).length};
   const suspicious=(failed>=3&&tokenOut>=2)||(tokenOut>=4&&solOut>Math.max(solIn*5,5)&&sample.length>=5);
-  const sufficient=txs.filter(Boolean).length>=5;\n  data.status=suspicious?"SUSPECT":(sufficient&&failed===0&&tokenOut<=1?"FIABLE":"INDÉTERMINÉ");
+  const sufficient=txs.filter(Boolean).length>=4;\n   const systemOwner="11111111111111111111111111111111";\n   const tokenPrograms=["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];\n   data.accountKind=account?.value?.executable?"PROGRAMME":(data.accountOwner===systemOwner?"WALLET_SYSTEM":(tokenPrograms.includes(data.accountOwner)?"COMPTE_TOKEN_SPL":(data.accountOwner?"COMPTE_GÉRÉ_PAR_PROGRAMME":"INCONNU")));\n   data.technicalAccount=!!account?.value?.executable||!!(data.accountOwner&&data.accountOwner!==systemOwner&&!tokenPrograms.includes(data.accountOwner));\n   data.status=suspicious?"SUSPECT":(sufficient&&failed===0&&tokenOut<=1?"FIABLE":"INDÉTERMINÉ");
   data.reason=suspicious?"Plusieurs signaux convergents dans l’échantillon : transactions échouées et sorties de tokens répétées, ou sorties de tokens accompagnées de sorties SOL nettement supérieures aux entrées.":"FIABLE signifie uniquement qu’aucun signal suspect n’a été détecté dans les 5 transactions examinées ; INDÉTERMINÉ signifie que l’échantillon est insuffisant ou comporte une activité ambiguë.";
   return data;
  }catch(e){return{address,status:"INDÉTERMINÉ",reason:"Historique on-chain indisponible : "+String(e.message||e)}}
