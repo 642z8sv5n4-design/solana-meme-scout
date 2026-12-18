@@ -52,6 +52,11 @@ jobs:
           const report = await rug.json();
           if (!report || typeof report !== 'object') throw new Error('RugCheck returned an invalid report');
           console.log('RugCheck: HTTP', rug.status, '| report received');
+          console.log('RugCheck holder schema:', JSON.stringify({
+            topHoldersCount: Array.isArray(report.topHolders) ? report.topHolders.length : null,
+            firstHolder: report.topHolders?.[0] || null,
+            risks: report.risks?.slice?.(0, 3) || null
+          }).slice(0, 1800));
           const worker = await fetch('https://solana-meme-scout-642.jrjnzd55c4.workers.dev', {
             method: 'OPTIONS',
             headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Access-Control-Request-Method': 'POST' }
