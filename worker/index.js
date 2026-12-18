@@ -252,7 +252,7 @@ async function inspectWallets(targets,mint,heliusEndpoint=null,heliusApiKey=null
  }
  // Si Helius a échoué pour un wallet, le fallback RPC ne sonde que son adresse
  // propriétaire (pas chaque ATA) afin de rester sous le plafond de sous-requêtes.
- const rpcHistoryAddresses=(heliusApiKey?walletAddresses:historyAddresses).filter(address=>!heliusCoveredAddresses.has(address));
+ const rpcHistoryAddresses=(heliusApiKey?walletAddresses.filter(address=>!heliusCoveredAddresses.has(address)).slice(0,10):historyAddresses.filter(address=>!heliusCoveredAddresses.has(address)));
  for(let i=0;i<rpcHistoryAddresses.length;i+=10){
   const chunk=rpcHistoryAddresses.slice(i,i+10);
   const calls=chunk.map((address,j)=>({jsonrpc:"2.0",id:"sig-"+i+"-"+j,method:"getSignaturesForAddress",params:[address,{limit:30,commitment:"confirmed"}]}));
@@ -296,7 +296,8 @@ async function inspectWallets(targets,mint,heliusEndpoint=null,heliusApiKey=null
  const transactionRequests=[],transactionIds=new Map(),transactionMap=new Map();
  for(const x of prepared.filter(x=>!x.technical)){
   const list=mergeWalletSignatures(x,signatureMap);
-  for(const sig of list.slice(0,7)){
+  const historyLimit=heliusApiKey&&!heliusCoveredAddresses.has(x.walletAddress)?5:7;
+  for(const sig of list.slice(0,historyLimit)){
    if(!transactionIds.has(sig.signature)){
     const id="tx-"+transactionIds.size;
     transactionIds.set(sig.signature,id);
