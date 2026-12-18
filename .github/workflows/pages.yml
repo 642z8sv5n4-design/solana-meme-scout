@@ -46,7 +46,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           const qualifiedHolderCoverage = (holders, histories) => {
-            const addresses = [...new Set(holders.filter(h => !h.technical).map(h => h.address).filter(Boolean))];
+            const addresses = [...new Set(holders.filter(h => !h.technical && h.classificationKnown === true).map(h => h.address).filter(Boolean))];
             const byAddress = new Map(histories.map(w => [w.address, w]));
             const identified = addresses.filter(address => Number(byAddress.get(address)?.historySampled || 0) >= 3);
             return { individualHolders: addresses.length, identified: identified.length, indeterminateOrMissing: addresses.length - identified.length,
@@ -505,7 +505,7 @@ jobs:
               const expected = [...new Set([...(report.creator ? [report.creator] : []), ...auditHolders.filter(x => !x.technical).map(x => x.address)].filter(Boolean))];
               const marketResponse = await fetch('https://api.dexscreener.com/latest/dex/tokens/' + token.mint);
               const marketData = marketResponse.ok ? await marketResponse.json() : {};
-              const marketCapUsd = Math.max(0, ...(marketData.pairs || []).filter(p => p.chainId === 'solana').map(p => Number(p.marketCap ?? p.fdv ?? 0)));
+              const marketCapUsd = Math.max(0, ...(marketData.pairs || []).filter(p => p.chainId === 'solana').map(p => Number(p.marketCap ?? 0)));
               const ar = await fetch(workerBase, {
                 method: 'POST', headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
                 signal: AbortSignal.timeout(180000),
