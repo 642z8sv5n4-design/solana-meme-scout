@@ -132,8 +132,14 @@ async function rpcBatchFast(calls,heliusEndpoint=null){
    if(!Array.isArray(data))throw Error(endpoint+" : réponse batch invalide");
    const byId=new Map(data.map(item=>[String(item.id),item]));
    const results=calls.map(call=>{const item=byId.get(String(call.id));return item&&!item.error?item.result??null:null});
-   if(results.some(Boolean))rpcPreferredEndpoint=endpoint;
-   return results;
+   // HTTP 200 + batch JSON valide ne garantit pas que le fournisseur ait
+   // réellement traité les appels. Si tout est null, essayer le RPC suivant.
+   if(results.some(value=>value!==null&&value!==undefined)){
+    rpcPreferredEndpoint=endpoint;
+    return results;
+   }
+   last=Error(endpoint+" : lot JSON-RPC sans aucun résultat exploitable");
+   continue;
   }catch(e){last=e}
  }
  throw last||Error("RPC batch rapide indisponible");
@@ -388,7 +394,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-41",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-42",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   const probeList=[...RPC_ENDPOINTS.map(endpoint=>({endpoint,label:endpoint})),...(heliusEndpoint?[{endpoint:heliusEndpoint,label:"Helius (clé configurée)"}]:[])];
@@ -414,7 +420,7 @@ export default{async fetch(req,env){
    return {endpoint:provider.label,ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error};
   }));
   const ok=probes.some(x=>x.batchSupported);
-  return reply({ok,version:"meme-scout-20261218-41",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
+  return reply({ok,version:"meme-scout-20261218-42",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
  }
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
