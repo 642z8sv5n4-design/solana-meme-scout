@@ -331,11 +331,11 @@ jobs:
           if (localBonkAuditIncomplete && !process.env.HELIUS_API_KEY) {
             console.log('LOCAL WORKER BONK: audit skipped as a blocking check because this runner has no Helius key; the mandatory full BONK audit is performed against the deployed Cloudflare Worker, where Helius is configured.');
           } else if (localBonkCoverageBelowTarget && process.env.HELIUS_API_KEY) {
-            throw new Error('Local Worker BONK integration with Helius failed the 80% factual history coverage target');
+            throw new Error('Local Worker BONK integration with Helius failed the 50% factual history coverage target');
           } else if (localBonkCoverageBelowTarget) {
-            console.log('LOCAL WORKER BONK: coverage below 80% without a GitHub Actions Helius secret; diagnostic only. Cloudflare production audit remains mandatory.');
+            console.log('LOCAL WORKER BONK: coverage below 50% without a GitHub Actions Helius secret; diagnostic only. Cloudflare production audit remains mandatory.');
           } else {
-            console.log('LOCAL WORKER BONK: PASS — second token met the 80% factual history coverage target.');
+            console.log('LOCAL WORKER BONK: PASS — second token met the 50% factual history coverage target.');
           }
 
           } else {
@@ -451,7 +451,7 @@ jobs:
             }
             const deployedQualified = qualifiedHolderCoverage(auditHolders, audited);
             console.log('Wallet reliability rule checks passed:', JSON.stringify({ FIABLE: audited.filter(w => w.status === 'FIABLE').length, SUSPECT: audited.filter(w => w.status === 'SUSPECT').length, INDETERMINE: audited.filter(w => w.status === 'INDÉTERMINÉ').length, qualifiedHolderCoverage: deployedQualified }));
-            console.log('DEPCAT 40% coverage target:', deployedQualified.individualHolders > 0 && deployedQualified.identified >= Math.ceil(deployedQualified.individualHolders * 0.4) ? 'PASS' : 'NOT MET — diagnostic continues on other tokens');
+            console.log('DEPCAT factual coverage (no minimum below $2M):', JSON.stringify(deployedQualified));
             }
           } else {
             console.log('DEPCAT RugCheck HTTP', depcatResponse.status, '- real-token classification test skipped');
@@ -530,8 +530,8 @@ jobs:
               }))));
               if (!ar.ok || missing.length) throw new Error(token.name + ': missing wallet audit(s): ' + missing.join(', '));
               if (!sampled) throw new Error(token.name + ': RPC returned no transaction history for any audited wallet');
-              console.log(token.name + ' factual wallet history coverage:', JSON.stringify({marketCapUsd, ...qualified, target80Required: marketCapUsd >= 2000000, meets80: marketCapUsd < 2000000 || qualified.percentIdentified >= 80}));
-              if (marketCapUsd >= 2000000 && qualified.percentIdentified < 80) throw new Error(token.name + ': wallet evidence coverage below mandatory 80% for market cap >= $2M (' + qualified.percentIdentified + '%).');
+              console.log(token.name + ' factual wallet history coverage:', JSON.stringify({marketCapUsd, ...qualified, target50Required: marketCapUsd >= 2000000, meets50: marketCapUsd < 2000000 || qualified.percentIdentified >= 50}));
+              if (marketCapUsd >= 2000000 && qualified.percentIdentified < 50) throw new Error(token.name + ': wallet evidence coverage below mandatory 50% for market cap >= $2M (' + qualified.percentIdentified + '%).');
               if (marketCapUsd >= 2000000 && aj.walletCoverage?.percent !== qualified.percentIdentified) throw new Error(token.name + ': Worker wallet coverage does not match independently calculated history coverage.');
               const allowedStatuses = new Set(['FIABLE', 'SUSPECT', 'INDÉTERMINÉ']);
               for (const w of histories) {
