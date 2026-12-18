@@ -333,11 +333,9 @@ export default{async fetch(req,env){
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   if(new URL(req.url).pathname==="/classify-holders"){
    const holders=Array.isArray(b.holders)?b.holders.slice(0,20):[];
-   const depcatMint="B4v7fATuSdtNsJximsbLXZ5wMenSvujfED71xe5ZxrPk";
-   const depcatPool="ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ";
    const tokenPrograms=["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
    const prepared=holders.map(h=>({h,address:String(h.owner||h.address||""),holderAccount:String(h.holderAccount||(!h.owner?h.address:"")||"")}));
-   const unique=[...new Set(prepared.map(x=>x.address).filter(x=>x&&x!=="11111111111111111111111111111111"&&!(String(b.mint||"")===depcatMint&&[depcatPool].includes(x))))];
+   const unique=[...new Set(prepared.map(x=>x.address).filter(x=>x&&x!=="11111111111111111111111111111111"))];
    let accountMap=new Map(),batchError=null;
    const fetchAccountMap=async addresses=>{
     const out=new Map();
@@ -367,7 +365,6 @@ export default{async fetch(req,env){
    const classifications=resolved.map(x=>{
     const {h,address,holderAccount,initialAccount,tokenAccount,walletAddress,holderMint}=x;
     if(address==="11111111111111111111111111111111")return {...h,address,owner:address,holderAccount:holderAccount||null,technical:true,nature:"PROGRAMME SOLANA",classificationReason:"Adresse du System Program Solana : compte technique, pas un détenteur individuel."};
-    if(String(b.mint||"")===depcatMint&&[address,holderAccount].includes(depcatPool))return {...h,address,owner:address,holderAccount:holderAccount||null,technical:true,nature:"POOL DE LIQUIDITÉ PUMPSWAP",classificationReason:"Adresse de la pool PumpSwap DEPCAT confirmée par les données publiques du marché ; exclue des wallets individuels."};
     if(!address)return {...h,technical:false,nature:"INCONNU",classificationReason:"Adresse absente"};
     if(!initialAccount&&batchError)return {...h,address,owner:address,holderAccount:holderAccount||null,technical:false,nature:"À VÉRIFIER",classificationReason:"Lecture RPC groupée indisponible : "+batchError};
     if(!initialAccount)return {...h,address,owner:address,holderAccount:holderAccount||null,technical:false,nature:"COMPTE NON RÉSOLU",classificationReason:"Aucun compte retourné par le RPC ; impossible de confirmer sa nature."};
