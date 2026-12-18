@@ -230,6 +230,25 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
     }
     signatureMap.set(chunk[j],list);
    }
+   // Pagination : récupérer une deuxième page uniquement pour les adresses
+   // ayant rempli la première page de 30 signatures. Le curseur "before"
+   // permet d'élargir l'historique sans multiplier les appels inutiles.
+   const pageTwo=chunk.map((address,j)=>{
+    const first=signatureMap.get(address)||[];
+    if(first.length<30||!first[first.length-1]?.signature)return null;
+    return {address,call:{jsonrpc:"2.0",id:"sig2-"+i+"-"+j,method:"getSignaturesForAddress",params:[address,{limit:30,before:first[first.length-1].signature,commitment:"confirmed"}]}};
+   }).filter(Boolean);
+   if(pageTwo.length){
+    try{
+     const older=await rpcBatch(pageTwo.map(x=>x.call),heliusEndpoint);
+     for(let j=0;j<pageTwo.length;j++){
+      const first=signatureMap.get(pageTwo[j].address)||[];
+      const seen=new Set(first.map(x=>x.signature));
+      const next=(Array.isArray(older[j])?older[j]:[]).filter(x=>x?.signature&&!seen.has(x.signature));
+      signatureMap.set(pageTwo[j].address,[...first,...next]);
+     }
+    }catch(e){signatureError=signatureError||String(e.message||e)}
+   }
   }catch(e){
    signatureError=signatureError||String(e.message||e);
    for(const address of chunk){
