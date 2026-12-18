@@ -133,6 +133,49 @@ jobs:
               console.log('Solana RPC live diagnostic failed:', endpoint, String(e));
             }
           }
+          // Test the exact committed Worker source against public Solana RPC, without depending on RugCheck or a private Helius key.
+          const localRpcFs = await import('node:fs');
+          const localRpcPath = await import('node:path');
+          const { pathToFileURL: localRpcPathToFileURL } = await import('node:url');
+          const localRpcDir = '/tmp/solana-meme-scout-worker-rpc';
+          localRpcFs.mkdirSync(localRpcDir, { recursive: true });
+          localRpcFs.copyFileSync('worker/index.js', localRpcPath.join(localRpcDir, 'index.mjs'));
+          localRpcFs.copyFileSync('worker/wallet-audit-core.mjs', localRpcPath.join(localRpcDir, 'wallet-audit-core.mjs'));
+          const localRpcModule = await import(localRpcPathToFileURL(localRpcPath.join(localRpcDir, 'index.mjs')).href);
+          const localRpcWorker = localRpcModule.default;
+          const localRpcTokens = [
+            ['BONK','DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'],
+            ['USDC','EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'],
+            ['JUP','JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'],
+            ['WIF','EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm'],
+            ['DEPCAT','B4v7fATuSdtNsJximsbLXZ5wMenSvujfED71xe5ZxrPk']
+          ];
+          for (const [name,mint] of localRpcTokens) {
+            const response = await localRpcWorker.fetch(new Request('https://local.worker/top-holders', {
+              method:'POST', headers:{Origin:'https://642z8sv5n4-design.github.io','Content-Type':'application/json'},
+              body:JSON.stringify({mint})
+            }), {});
+            const result = await response.json();
+            const holders = Array.isArray(result.topHolders) ? result.topHolders : [];
+            if (!response.ok || holders.length < 10) throw new Error(name + ': committed Worker RPC top-holder fallback returned only ' + holders.length + ' accounts: ' + JSON.stringify(result).slice(0,500));
+            if (holders.some(h => !h.address || !Number.isFinite(Number(h.pct)) || Number(h.pct) <= 0)) throw new Error(name + ': malformed top-holder result');
+            const classifiedResponse = await localRpcWorker.fetch(new Request('https://local.worker/classify-holders', {
+              method:'POST', headers:{Origin:'https://642z8sv5n4-design.github.io','Content-Type':'application/json'},
+              body:JSON.stringify({mint,holders:holders.map(h=>({address:h.owner||h.address,owner:h.owner||'',holderAccount:h.address,pct:h.pct}))})
+            }), {});
+            const classified = await classifiedResponse.json();
+            if (!classifiedResponse.ok || classified.classifications?.length !== holders.length) throw new Error(name + ': committed Worker did not classify every RPC top holder');
+            console.log('LOCAL WORKER RPC TOKEN-AGNOSTIC PASS:', JSON.stringify({
+              name, mint, source:result.source, topHolders:holders.length,
+              ownersResolved:holders.filter(h=>!!h.owner).length,
+              classifications:classified.classifications.length,
+              technical:classified.classifications.filter(h=>h.technical).length,
+              individual:classified.classifications.filter(h=>h.nature==='WALLET INDIVIDUEL (COMPTE SYSTEME)').length,
+              unresolved:classified.classifications.filter(h=>!h.technical&&h.nature!=='WALLET INDIVIDUEL (COMPTE SYSTEME)').length
+            }));
+          }
+          console.log('LOCAL WORKER RPC TOP-HOLDER + CLASSIFICATION: PASS — 5 unrelated Solana mints, same generic code path.');
+
           // Run local archival-history tests only when this runner has its own Helius key.
           // Production Cloudflare tests below always use the Cloudflare Worker secret.
           if (process.env.HELIUS_API_KEY) {
