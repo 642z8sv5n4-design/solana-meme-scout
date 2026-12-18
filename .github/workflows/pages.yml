@@ -1,4 +1,5 @@
 name: Deploy static site to GitHub Pages
+# Fresh-run regression: avoids reusing artifacts from previous failed deployment attempts.
 on:
   push:
     branches: ["main"]
