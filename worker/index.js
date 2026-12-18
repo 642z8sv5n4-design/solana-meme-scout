@@ -48,14 +48,25 @@ async function paceRpcRequest(){
 }
 async function rpcRequest(endpoint,body){
  let last;
- for(let attempt=0;attempt<2;attempt++){
+ // Three bounded attempts per provider. The previous loop used <2 while
+ // checking attempt===2, so its intended final retry could never execute.
+ for(let attempt=0;attempt<3;attempt++){
   await paceRpcRequest();
   try{
-   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(6500)});
-   if(r.status===429){last=Error("HTTP 429");if(attempt<2)await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));continue;}
+   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(9000)});
+   if(r.status===429){
+    last=Error("HTTP 429");
+    if(attempt<2)await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));
+    continue;
+   }
    if(!r.ok)throw Error("HTTP "+r.status);
-   return await r.json();
-  }catch(e){last=e;if(attempt===2)break;}
+   const payload=await r.json();
+   if(payload?.error)throw Error("RPC "+(payload.error.code??"")+" "+(payload.error.message||"erreur"));
+   return payload;
+  }catch(e){
+   last=e;
+   if(attempt<2)await new Promise(resolve=>setTimeout(resolve,300*(attempt+1)));
+  }
  }
  throw last||Error("RPC indisponible");
 }
