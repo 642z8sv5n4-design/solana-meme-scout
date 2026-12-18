@@ -149,6 +149,16 @@ jobs:
           const localReport = await localReportResponse.json();
           const localTop = Array.isArray(localReport.topHolders) ? localReport.topHolders.slice(0, 20) : [];
           if (localTop.length < 10) throw new Error('Local Worker test: fewer than 10 real DEPCAT holders');
+          const historyProbeAddress = localTop.find(h => h.owner || h.address)?.owner || localTop.find(h => h.owner || h.address)?.address;
+          for (const endpoint of ['https://moltnode.ag/solana','https://solana-rpc.publicnode.com','https://api.mainnet-beta.solana.com']) {
+            try {
+              const sr = await fetch(endpoint, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({jsonrpc:'2.0',id:101,method:'getSignaturesForAddress',params:[historyProbeAddress,{limit:5,commitment:'confirmed'}]}), signal:AbortSignal.timeout(12000) });
+              const sj = await sr.json(); const sigs = Array.isArray(sj.result) ? sj.result : [];
+              let txHttp = null, txFound = false, txError = null;
+              if (sigs[0]?.signature) { const tr = await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:102,method:'getTransaction',params:[sigs[0].signature,{encoding:'jsonParsed',commitment:'confirmed',maxSupportedTransactionVersion:1}]}),signal:AbortSignal.timeout(12000)}); const tj=await tr.json(); txHttp=tr.status;txFound=!!tj.result;txError=tj.error||null; }
+              console.log('REAL WALLET HISTORY RPC PROBE:',JSON.stringify({endpoint,http:sr.status,signatures:sigs.length,signatureError:sj.error||null,getTransactionHttp:txHttp,getTransactionFound:txFound,getTransactionError:txError}));
+            } catch(e) { console.log('REAL WALLET HISTORY RPC PROBE FAILED:',endpoint,String(e)); }
+          }
           const localClassResponse = await localWorker.fetch(new Request('https://local.worker/classify-holders', {
             method: 'POST', headers: { Origin: localOrigin, 'Content-Type': 'application/json' },
             body: JSON.stringify({ mint: localMint, holders: localTop.map(h => ({
@@ -189,6 +199,7 @@ jobs:
             missing: localMissing, sampledWithTransactions: localSampled, qualifiedHolderCoverage: localQualified,
             statuses: localHistories.map(x => x.status), coverage: localAudit.coverage
           }));
+          console.log('DEPCAT wallet evidence BEFORE threshold:', JSON.stringify(localHistories.map(x => ({address:x.address,status:x.status,historySampled:x.historySampled,signatures:x.signatureCountReturned,transactionsFetched:x.transactionsFetched,unavailable:x.transactionsUnavailable,failed:x.failedTransactionsInSample,tokenOutflows:x.tokenOutflowsInSample,solIn:x.solInInSample,solOut:x.solOutInSample,reason:x.reason}))));
           if (!localClassResponse.ok || localMissing.length || localHistories.length !== localExpected.length ||
               localSampled === 0 || localQualified.individualHolders === 0 || localQualified.identified < Math.ceil(localQualified.individualHolders * 0.4)) {
             throw new Error('Local Worker DEPCAT integration failed: fewer than 40% of individual top holders have a FIABLE/SUSPECT verdict, or wallet audit incomplete');
@@ -260,6 +271,7 @@ jobs:
             failed: x.failedTransactionsInSample, repeatedCounterparty: x.repeatedOutgoingCounterparty,
             reason: x.reason
           }))));
+          console.log('BONK wallet evidence BEFORE threshold:', JSON.stringify(localBonkHistories.map(x => ({address:x.address,status:x.status,historySampled:x.historySampled,signatures:x.signatureCountReturned,transactionsFetched:x.transactionsFetched,unavailable:x.transactionsUnavailable,failed:x.failedTransactionsInSample,tokenOutflows:x.tokenOutflowsInSample,solIn:x.solInInSample,solOut:x.solOutInSample,reason:x.reason}))));
           if (!localBonkAuditResponse.ok || localBonkMissing.length || localBonkHistories.length !== localBonkExpected.length ||
               localBonkSampled === 0 || localBonkQualified.individualHolders === 0 || localBonkQualified.identified < Math.ceil(localBonkQualified.individualHolders * 0.4)) {
             throw new Error('Local Worker BONK integration failed: fewer than 40% of individual top holders have a FIABLE/SUSPECT verdict, or wallet audit incomplete');
