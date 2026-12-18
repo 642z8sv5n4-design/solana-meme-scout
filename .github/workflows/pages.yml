@@ -48,9 +48,9 @@ jobs:
           const qualifiedHolderCoverage = (holders, histories) => {
             const addresses = [...new Set(holders.filter(h => !h.technical).map(h => h.address).filter(Boolean))];
             const byAddress = new Map(histories.map(w => [w.address, w]));
-            const identified = addresses.filter(address => ['FIABLE', 'SUSPECT'].includes(byAddress.get(address)?.status));
+            const identified = addresses.filter(address => Number(byAddress.get(address)?.historySampled || 0) >= 3);
             return { individualHolders: addresses.length, identified: identified.length, indeterminateOrMissing: addresses.length - identified.length,
-              percentIdentified: addresses.length ? Math.round(identified.length / addresses.length * 100) : 0 };
+              percentIdentified: addresses.length ? Math.round(identified.length / addresses.length * 100) : 0, minimumTransactions: 3 };
           };
           const page = await fetch('https://642z8sv5n4-design.github.io/solana-meme-scout/?smoke=1');
           if (!page.ok) throw new Error('GitHub Pages HTTP ' + page.status);
@@ -322,7 +322,7 @@ jobs:
           }))));
           console.log('BONK wallet evidence BEFORE threshold:', JSON.stringify(localBonkHistories.map(x => ({address:x.address,status:x.status,historySampled:x.historySampled,signatures:x.signatureCountReturned,transactionsFetched:x.transactionsFetched,unavailable:x.transactionsUnavailable,failed:x.failedTransactionsInSample,tokenOutflows:x.tokenOutflowsInSample,solIn:x.solInInSample,solOut:x.solOutInSample,reason:x.reason}))));
           const localBonkCoverageBelowTarget = localBonkQualified.individualHolders === 0 ||
-            localBonkQualified.identified < Math.ceil(localBonkQualified.individualHolders * 0.4);
+            localBonkQualified.identified < Math.ceil(localBonkQualified.individualHolders * 0.8);
           const localBonkAuditIncomplete = !localBonkAuditResponse.ok || localBonkMissing.length ||
             localBonkHistories.length !== localBonkExpected.length || localBonkSampled === 0;
           if (localBonkAuditIncomplete && process.env.HELIUS_API_KEY) {
@@ -331,11 +331,11 @@ jobs:
           if (localBonkAuditIncomplete && !process.env.HELIUS_API_KEY) {
             console.log('LOCAL WORKER BONK: audit skipped as a blocking check because this runner has no Helius key; the mandatory full BONK audit is performed against the deployed Cloudflare Worker, where Helius is configured.');
           } else if (localBonkCoverageBelowTarget && process.env.HELIUS_API_KEY) {
-            throw new Error('Local Worker BONK integration with Helius failed the 40% FIABLE/SUSPECT coverage target');
+            throw new Error('Local Worker BONK integration with Helius failed the 80% factual history coverage target');
           } else if (localBonkCoverageBelowTarget) {
-            console.log('LOCAL WORKER BONK: coverage below 40% without a GitHub Actions Helius secret; diagnostic only. Cloudflare production audit remains mandatory.');
+            console.log('LOCAL WORKER BONK: coverage below 80% without a GitHub Actions Helius secret; diagnostic only. Cloudflare production audit remains mandatory.');
           } else {
-            console.log('LOCAL WORKER BONK: PASS — second token met the 40% coverage target.');
+            console.log('LOCAL WORKER BONK: PASS — second token met the 80% factual history coverage target.');
           }
 
           } else {
@@ -369,7 +369,7 @@ jobs:
           const allowed = worker.headers.get('access-control-allow-origin');
           if (worker.status !== 200 || allowed !== 'https://642z8sv5n4-design.github.io') throw new Error('Cloudflare Worker CORS/preflight failed: HTTP ' + worker.status + ', origin=' + allowed);
           console.log('Cloudflare Worker: CORS preflight passed');
-          console.log('Running live regression checks against Worker v40 only.');
+          console.log('Running live regression checks against Worker v43 only.');
           if (workerVersion === 'meme-scout-20261218-43') {
           const knownPool = 'ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ';
           const poolCheckResponse = await fetch(workerBase + '/classify-holders', {
@@ -502,10 +502,13 @@ jobs:
               unresolved: cj.classifications.filter(x => !x.technical && x.nature !== 'WALLET INDIVIDUEL (COMPTE SYSTEME)').length }));
             if (token.full) {
               const expected = [...new Set([...(report.creator ? [report.creator] : []), ...auditHolders.filter(x => !x.technical).map(x => x.address)].filter(Boolean))];
+              const marketResponse = await fetch('https://api.dexscreener.com/latest/dex/tokens/' + token.mint);
+              const marketData = marketResponse.ok ? await marketResponse.json() : {};
+              const marketCapUsd = Math.max(0, ...(marketData.pairs || []).filter(p => p.chainId === 'solana').map(p => Number(p.marketCap ?? p.fdv ?? 0)));
               const ar = await fetch(workerBase, {
                 method: 'POST', headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
                 signal: AbortSignal.timeout(180000),
-                body: JSON.stringify({ token: token.mint, name: token.name, symbol: token.name,
+                body: JSON.stringify({ token: token.mint, name: token.name, symbol: token.name, marketCapUsd,
                   onchain: { creator: report.creator ? { address: report.creator } : null, topHolders: auditHolders }, urls: [] })
               });
               const aj = await ar.json();
@@ -527,7 +530,9 @@ jobs:
               }))));
               if (!ar.ok || missing.length) throw new Error(token.name + ': missing wallet audit(s): ' + missing.join(', '));
               if (!sampled) throw new Error(token.name + ': RPC returned no transaction history for any audited wallet');
-              console.log(token.name + ' 40% coverage target:', qualified.individualHolders > 0 && qualified.identified >= Math.ceil(qualified.individualHolders * 0.4) ? 'PASS' : 'NOT MET — diagnostic continues');
+              console.log(token.name + ' factual wallet history coverage:', JSON.stringify({marketCapUsd, ...qualified, target80Required: marketCapUsd >= 2000000, meets80: marketCapUsd < 2000000 || qualified.percentIdentified >= 80}));
+              if (marketCapUsd >= 2000000 && qualified.percentIdentified < 80) throw new Error(token.name + ': wallet evidence coverage below mandatory 80% for market cap >= $2M (' + qualified.percentIdentified + '%).');
+              if (marketCapUsd >= 2000000 && aj.walletCoverage?.percent !== qualified.percentIdentified) throw new Error(token.name + ': Worker wallet coverage does not match independently calculated history coverage.');
               const allowedStatuses = new Set(['FIABLE', 'SUSPECT', 'INDÉTERMINÉ']);
               for (const w of histories) {
                 if (!allowedStatuses.has(w.status)) throw new Error(token.name + ': invalid wallet status ' + w.status);
