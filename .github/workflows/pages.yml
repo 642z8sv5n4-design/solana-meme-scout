@@ -491,7 +491,7 @@ jobs:
               signal: AbortSignal.timeout(120000), body: JSON.stringify({ mint: token.mint })
             });
             const hj = await hr.json();
-            const top = Array.isArray(hj.topHolders) ? hj.topHolders.slice(0, 20) : [];
+            const top = Array.isArray(hj.topHolders) ? hj.topHolders.slice(0, 100) : [];
             if (!hr.ok || top.length < 10) throw new Error(token.name + ': Solana RPC top-holder endpoint returned only ' + top.length + ' holders: ' + JSON.stringify(hj).slice(0, 500));
             if (top.some(h => !h.address || !Number.isFinite(Number(h.pct)) || Number(h.pct) <= 0)) throw new Error(token.name + ': invalid RPC top-holder record');
             console.log(token.name + ' RPC top 20:', JSON.stringify({ count: top.length, source: hj.source, first: top[0] }));
@@ -499,7 +499,7 @@ jobs:
             const report = rr.ok ? await rr.json() : {};
             const cr = await fetch(workerBase + '/classify-holders', {
               method: 'POST', headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
-              signal: AbortSignal.timeout(30000),
+              signal: AbortSignal.timeout(90000),
               body: JSON.stringify({ mint: token.mint, holders: top.map(h => ({ address: h.owner || h.address, owner: h.owner || '', holderAccount: h.holderAccount || h.address, holderAccounts: h.holderAccounts || [], pct: h.pct })) })
             });
             const cj = await cr.json();
@@ -519,7 +519,8 @@ jobs:
               individual: cj.classifications.filter(x => x.nature === 'WALLET SOLANA NATIF (SYSTEM PROGRAM)').length,
               unresolved: cj.classifications.filter(x => !x.technical && x.nature !== 'WALLET SOLANA NATIF (SYSTEM PROGRAM)').length }));
             if (token.full) {
-              const expected = [...new Set([...(report.creator ? [report.creator] : []), ...auditHolders.filter(x => !x.technical).map(x => x.address)].filter(Boolean))];
+              const targetHolders = auditHolders.filter(x => !x.technical && x.address !== report.creator).slice(0, 20);
+              const expected = [...new Set([...(report.creator ? [report.creator] : []), ...targetHolders.map(x => x.address)].filter(Boolean))];
               const marketResponse = await fetch('https://api.dexscreener.com/latest/dex/tokens/' + token.mint);
               const marketData = marketResponse.ok ? await marketResponse.json() : {};
               const marketCapUsd = Math.max(0, ...(marketData.pairs || []).filter(p => p.chainId === 'solana').map(p => Number(p.marketCap ?? 0)));
