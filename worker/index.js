@@ -29,9 +29,11 @@ async function readPage(raw){
  }catch(e){throw Error(last+" ; secours : "+String(e.message||e))}
 }
 const RPC_ENDPOINTS=[
- "https://api.mainnet-beta.solana.com",
+ "https://api.mainnet.solana.com",
  "https://solana-rpc.publicnode.com",
- "https://moltnode.ag/solana"
+ "https://moltnode.ag/solana",
+ "https://public-solana-mainnet.rpcnode.dev",
+ "https://api.blockvectra.com/v1/solana_mainnet/public"
 ];
 let rpcPreferredEndpoint=null;
 let rpcRequestQueue=Promise.resolve();
