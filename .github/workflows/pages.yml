@@ -47,4 +47,16 @@ jobs:
           const solana = data.pairs.filter(p => p.chainId === 'solana' && p.baseToken?.address);
           if (!solana.length) throw new Error('DexScreener returned no Solana BONK pair');
           console.log('DexScreener: HTTP', response.status, '|', solana.length, 'Solana pairs');
+          const rug = await fetch('https://api.rugcheck.xyz/v1/tokens/So11111111111111111111111111111111111111112/report');
+          if (!rug.ok) throw new Error('RugCheck HTTP ' + rug.status);
+          const report = await rug.json();
+          if (!report || typeof report !== 'object') throw new Error('RugCheck returned an invalid report');
+          console.log('RugCheck: HTTP', rug.status, '| report received');
+          const worker = await fetch('https://solana-meme-scout-642.jrjnzd55c4.workers.dev', {
+            method: 'OPTIONS',
+            headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Access-Control-Request-Method': 'POST' }
+          });
+          const allowed = worker.headers.get('access-control-allow-origin');
+          if (worker.status !== 200 || allowed !== 'https://642z8sv5n4-design.github.io') throw new Error('Cloudflare Worker CORS/preflight failed: HTTP ' + worker.status + ', origin=' + allowed);
+          console.log('Cloudflare Worker: CORS preflight passed');
           NODE
