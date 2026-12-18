@@ -125,6 +125,8 @@ assert.equal(coverageBelow.meetsTarget, false);
 assert.equal(walletIndicatorCoverage([{ role: "DÉTENTEUR", historySampled: 3 }], 1_900_000).targetPercent, null);
 assert.equal(walletHolderLimit(499_999), 10);
 assert.equal(walletHolderLimit(500_000), 20);
+assert.equal(walletHolderLimit(null), 20);
+assert.equal(walletHolderLimit(undefined), 20);
 assert.equal(walletHolderLimit(2_000_000), 20);
 const coverageExactly50 = walletIndicatorCoverage([...Array.from({length:10},(_,i)=>({role:"DÉTENTEUR",historySampled:3,address:"ok"+i})),...Array.from({length:10},(_,i)=>({role:"DÉTENTEUR",historySampled:0,address:"miss"+i}))],2_000_000);
 assert.equal(coverageExactly50.percent,50);
