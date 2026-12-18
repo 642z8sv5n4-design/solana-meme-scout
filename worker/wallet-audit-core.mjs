@@ -3,13 +3,14 @@ export function assessWalletBehavior(input = {}) {
   const failed = Math.max(0, Number(input.failedTransactions) || 0);
   const unavailable = Math.max(0, Number(input.unavailableTransactions) || 0);
   const tokenOut = Math.max(0, Number(input.tokenOutflows) || 0);
+  const tokenSales = Math.max(0, Number(input.tokenSales) || 0);
   const solIn = Math.max(0, Number(input.solIn) || 0);
   const solOut = Math.max(0, Number(input.solOut) || 0);
   const repeatedTransfers = input.repeatedOutgoingCounterparty === true;
   const linkedToSuspect = input.linkedToSuspectWallet === true;
   const abnormalSolOut = solOut >= 5 && solOut > Math.max(solIn * 4, 2);
   const signals = [];
-  if (tokenOut >= 2) signals.push("ventes/sorties répétées du token (" + tokenOut + ")");
+  if (tokenSales >= 2) signals.push("swaps sortants identifiés du token (" + tokenSales + ")");
   if (abnormalSolOut) signals.push("sorties SOL anormalement élevées (" + solOut.toFixed(3) + " SOL)");
   if (linkedToSuspect) signals.push("lien de transfert direct avec un wallet déjà classé SUSPECT");
   const attempted = usable + failed + unavailable;
@@ -17,9 +18,9 @@ export function assessWalletBehavior(input = {}) {
   const evidenceDepth = Math.min(1, usable / 5);
   const confidencePct = Math.round(100 * evidenceDepth * retrievalCompleteness * (usable >= 5 ? 0.95 : 0.7));
   // A large aggregate SOL outflow alone can be a legitimate payment or withdrawal.
-  // Only repeated token exits or a repeated link to an already-suspect wallet
-  // constitute sufficiently supported suspicious behavior on their own.
-  const supportedSuspiciousBehavior = tokenOut >= 2 || linkedToSuspect;
+  // Ordinary token transfers are not sales. Repeated generic outflows stay
+  // INDÉTERMINÉ unless swaps are identified or repeated links to a suspect exist.
+  const supportedSuspiciousBehavior = tokenSales >= 2 || linkedToSuspect;
   if (supportedSuspiciousBehavior && usable >= 3) return {
     status: "SUSPECT",
     reliabilityScore: Math.max(5, Math.min(49, 45 - signals.length * 10)),
@@ -27,7 +28,7 @@ export function assessWalletBehavior(input = {}) {
     scoreMeaning: "Score heuristique de comportement observé, pas une probabilité de fraude.",
     reason: "Signal(s) transactionnel(s) à risque observé(s) : " + signals.join(" ; ") + "."
   };
-  if (usable >= 5 && failed === 0 && unavailable === 0 && tokenOut <= 1 && !repeatedTransfers && !abnormalSolOut) return {
+  if (usable >= 5 && failed === 0 && unavailable === 0 && tokenOut <= 1 && tokenSales <= 1 && !repeatedTransfers && !abnormalSolOut) return {
     status: "FIABLE",
     reliabilityScore: Math.min(95, 70 + Math.max(0, usable - 5) * 2),
     confidencePct,
@@ -39,7 +40,8 @@ export function assessWalletBehavior(input = {}) {
   if (usable < 5) missing.push(usable + " transaction(s) exploitable(s), 5 nécessaires pour conclure");
   if (failed) missing.push(failed + " transaction(s) échouée(s)");
   if (unavailable) missing.push(unavailable + " transaction(s) non récupérée(s) : historique incomplet");
-  if (tokenOut === 1) missing.push("une sortie du token observée, contexte insuffisant");
+  if (tokenOut >= 2 && tokenSales < 2) missing.push(tokenOut + " sorties du token observées, mais ventes/swap non confirmés : des transferts simples ne suffisent pas à conclure SUSPECT");
+  else if (tokenOut === 1 && tokenSales === 0) missing.push("une sortie du token observée ; transfert ou vente non distingué, contexte insuffisant");
   if (abnormalSolOut) missing.push("sortie SOL importante isolée : signal à vérifier, insuffisant seul pour conclure SUSPECT ou FIABLE");
   if (repeatedTransfers) missing.push("transferts sortants répétés vers la même adresse, contrepartie non qualifiée : signal à vérifier mais insuffisant seul pour conclure SUSPECT");
   return {
