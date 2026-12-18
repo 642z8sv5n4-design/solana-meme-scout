@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks, transactionTokenFlow } from "./wallet-audit-core.mjs";
+import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks, transactionTokenFlow, walletAlertRate } from "./wallet-audit-core.mjs";
 const cases = [
   ["historique propre de 5 transactions", { usableTransactions: 5 }, "FIABLE"],
   ["historique insuffisant", { usableTransactions: 4 }, "INDÉTERMINÉ"],
@@ -124,3 +124,20 @@ assert.equal(coverageBelow.percent, 75);
 assert.equal(coverageBelow.meetsTarget, false);
 assert.equal(walletIndicatorCoverage([{ role: "DÉTENTEUR", historySampled: 3 }], 1_900_000).targetPercent, null);
 console.log("PASS couverture factuelle wallet : seuil 80 % pour tokens >= 2 M$, sans compter créateur ni comptes techniques");
+
+
+const alertRate = walletAlertRate([
+  { role: "DÉTENTEUR", status: "SUSPECT" },
+  { role: "DÉTENTEUR", status: "SUSPECT" },
+  { role: "DÉTENTEUR", status: "FIABLE" },
+  { role: "DÉTENTEUR", status: "INDÉTERMINÉ" },
+  { role: "CRÉATEUR", status: "SUSPECT" },
+  { role: "DÉTENTEUR", technicalAccount: true, status: "SUSPECT" }
+]);
+assert.deepEqual(alertRate, {
+  holders: 4, suspect: 2, reliable: 1, indeterminate: 1, conclusive: 3,
+  alertRatePct: 67, alertSharePct: 50,
+  denominator: "SUSPECT + FIABLE; INDÉTERMINÉ exclu du taux, affiché séparément"
+});
+assert.equal(walletAlertRate([{ role: "DÉTENTEUR", status: "INDÉTERMINÉ" }]).alertRatePct, null);
+console.log("PASS taux d'alerte : suspects / verdicts concluants, indéterminés et comptes techniques exclus du dénominateur");
