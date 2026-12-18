@@ -51,15 +51,15 @@ async function inspectWallet(address,mint){
    if(idx>=0){const d=((tx.meta.postBalances?.[idx]||0)-(tx.meta.preBalances?.[idx]||0))/1e9;if(d>0)solIn+=d;else solOut+=Math.abs(d)}
    for(const k of keys){if(k&&k!==address&&counterparties[k]!==undefined)counterparties[k]++;else if(k&&k!==address)counterparties[k]=1}
    const before=(tx.meta.preTokenBalances||[]).filter(x=>x.mint===mint&&(x.owner===address)).reduce((s,x)=>s+Number(x.uiTokenAmount?.uiAmountString||0),0);
-   const after=(tx.meta.postTokenBalances||[]).filter(x=>x.mint===mint&&(x.owner===address||!x.owner)).reduce((s,x)=>s+Number(x.uiTokenAmount?.uiAmountString||0),0);
+   const after=(tx.meta.postTokenBalances||[]).filter(x=>x.mint===mint&&x.owner===address).reduce((s,x)=>s+Number(x.uiTokenAmount?.uiAmountString||0),0);
    if(after>before)tokenIn++;if(after<before)tokenOut++;
   }
   const counterpartiesTop=Object.entries(counterparties).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([address,count])=>({address,count}));
   const oldest=list.length?list[list.length-1].blockTime:null,newest=list[0]?.blockTime||null;
   const data={address,accountOwner:account?.value?.owner||null,executable:account?.value?.executable??null,solBalance:(balance?.value??0)/1e9,signatureCountReturned:list.length,historySampled:txs.filter(Boolean).length,failedTransactionsInSample:failed,firstObservedTimestamp:oldest,lastObservedTimestamp:newest,tokenInflowsInSample:tokenIn,tokenOutflowsInSample:tokenOut,solInInSample:Number(solIn.toFixed(4)),solOutInSample:Number(solOut.toFixed(4)),frequentCounterparties:counterpartiesTop,programs:Object.entries(programs).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([program,count])=>({program,count})),transactionsUnavailable:txs.filter(x=>!x).length};
-  const suspicious=failed>=3||tokenOut>=4||(solOut>Math.max(solIn*4,2)&&sample.length>=4);
+  const suspicious=(failed>=3&&tokenOut>=2)||(tokenOut>=4&&solOut>Math.max(solIn*5,5)&&sample.length>=5);
   data.status=suspicious?"SUSPECT":(list.length>=5&&txs.filter(Boolean).length>=4&&!suspicious?"FIABLE":"INDÉTERMINÉ");
-  data.reason=suspicious?"Échantillon avec sorties répétées, échecs ou sorties SOL nettement supérieures aux entrées.":"Historique partiellement observé ; absence de signal suspect marqué dans l’échantillon ne garantit pas la fiabilité.";
+  data.reason=suspicious?"Plusieurs signaux convergents dans l’échantillon : transactions échouées et sorties de tokens répétées, ou sorties de tokens accompagnées de sorties SOL nettement supérieures aux entrées.":"FIABLE signifie uniquement qu’aucun signal suspect n’a été détecté dans les 5 transactions examinées ; INDÉTERMINÉ signifie que l’échantillon est insuffisant ou comporte une activité ambiguë.";
   return data;
  }catch(e){return{address,status:"INDÉTERMINÉ",reason:"Historique on-chain indisponible : "+String(e.message||e)}}
 }
