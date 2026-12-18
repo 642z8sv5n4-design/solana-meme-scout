@@ -187,7 +187,8 @@ export function aggregateHolderAccounts(holders = [], limit = 20) {
       current.pct += Number(holder.pct) || 0;
       for (const ata of accounts) if (!current.holderAccounts.includes(ata)) current.holderAccounts.push(ata);
       if (!current.holderAccount && accounts[0]) current.holderAccount = accounts[0];
-      if (holder.classificationKnown !== true) current.role = "NON_RÉSOLU";
+      current.classificationKnown = current.classificationKnown === true && holder.classificationKnown === true;
+      current.role = current.classificationKnown ? "DÉTENTEUR" : "NON_RÉSOLU";
     } else {
       owners.set(owner, {
         ...holder, role: holder.classificationKnown === true ? "DÉTENTEUR" : "NON_RÉSOLU",
