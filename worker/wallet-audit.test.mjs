@@ -120,8 +120,14 @@ const transferTx = {
     postTokenBalances: [{ accountIndex: 1, mint: "mintA", owner: "ownerA", uiTokenAmount: { uiAmountString: "75" } }]
   }
 };
-assert.deepEqual(transactionTokenFlow(transferTx, "mintA", "ownerA"), { in: false, out: true });
-assert.deepEqual(transactionTokenFlow(transferTx, "mintB", "ownerA"), { in: false, out: false });
+const transferOutFlow = transactionTokenFlow(transferTx, "mintA", "ownerA");
+assert.equal(transferOutFlow.in, false);
+assert.equal(transferOutFlow.out, true);
+assert.equal(transferOutFlow.swap, false);
+const unrelatedMintFlow = transactionTokenFlow(transferTx, "mintB", "ownerA");
+assert.equal(unrelatedMintFlow.in, false);
+assert.equal(unrelatedMintFlow.out, false);
+assert.equal(unrelatedMintFlow.swap, false);
 const incomingTx = {
   transaction: { message: { accountKeys: ["ownerA", "ataA", "ataB"], instructions: [
     { parsed: { type: "transfer", info: { source: "ataB", destination: "ataA", authority: "ownerB", mint: "mintA" } } }
@@ -130,7 +136,10 @@ const incomingTx = {
     { accountIndex: 1, mint: "mintA", owner: "ownerA", uiTokenAmount: { uiAmountString: "5" } }
   ] }
 };
-assert.deepEqual(transactionTokenFlow(incomingTx, "mintA", "ownerA"), { in: true, out: false });
+const transferInFlow = transactionTokenFlow(incomingTx, "mintA", "ownerA");
+assert.equal(transferInFlow.in, true);
+assert.equal(transferInFlow.out, false);
+assert.equal(transferInFlow.swap, false);
 console.log("PASS détection des transferts SPL sortants/entrants par instructions et mint exact");
 
 
