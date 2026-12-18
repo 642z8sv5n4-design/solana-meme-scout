@@ -202,7 +202,8 @@ async function analyse(){
    }catch(e){/* Le classement RPC reste indisponible ; ne pas inventer de propriétaires. */}
   }
   if(rpcHolderData?.topHolders?.length){
-   if(rpcHolderData.rankingComplete===true||holders.length<20)holders=rpcHolderData.topHolders;
+   const heliusOwnerScan=String(rpcHolderData.source||"").includes("Helius getTokenAccounts paginé");
+   if(rpcHolderData.rankingComplete===true||holders.length<20||heliusOwnerScan)holders=rpcHolderData.topHolders;
   }
   const holderRankingNote=rpcHolderData?.coverageNote||(!rpcHolderData?.rankingComplete?"Classement complet des propriétaires non confirmé.":"");
   let holderInfo=holders.map(h=>{
