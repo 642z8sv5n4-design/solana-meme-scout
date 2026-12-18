@@ -17,10 +17,16 @@ async function readPage(raw){
  return body.slice(0,10500);
 }
 async function rpc(method,params){
- const r=await fetch("https://api.mainnet-beta.solana.com",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(12000)});
- if(!r.ok)throw Error("RPC Solana HTTP "+r.status);
- const j=await r.json();if(j.error)throw Error(j.error.message||"Erreur RPC");
- return j.result;
+ let last="RPC indisponible";
+ for(const endpoint of ["https://api.mainnet-beta.solana.com","https://solana-rpc.publicnode.com"]){
+  try{
+   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(12000)});
+   if(!r.ok)throw Error("HTTP "+r.status);
+   const j=await r.json();if(j.error)throw Error(j.error.message||"Erreur RPC");
+   return j.result;
+  }catch(e){last=String(e.message||e)}
+ }
+ throw Error(last);
 }
 async function inspectWallet(address,mint){
  if(!address||typeof address!=="string")return{address,status:"INDÉTERMINÉ",reason:"Adresse absente"};
@@ -44,7 +50,7 @@ async function inspectWallet(address,mint){
    const idx=keys.indexOf(address);
    if(idx>=0){const d=((tx.meta.postBalances?.[idx]||0)-(tx.meta.preBalances?.[idx]||0))/1e9;if(d>0)solIn+=d;else solOut+=Math.abs(d)}
    for(const k of keys){if(k&&k!==address&&counterparties[k]!==undefined)counterparties[k]++;else if(k&&k!==address)counterparties[k]=1}
-   const before=(tx.meta.preTokenBalances||[]).filter(x=>x.mint===mint&&(x.owner===address||!x.owner)).reduce((s,x)=>s+Number(x.uiTokenAmount?.uiAmountString||0),0);
+   const before=(tx.meta.preTokenBalances||[]).filter(x=>x.mint===mint&&(x.owner===address)).reduce((s,x)=>s+Number(x.uiTokenAmount?.uiAmountString||0),0);
    const after=(tx.meta.postTokenBalances||[]).filter(x=>x.mint===mint&&(x.owner===address||!x.owner)).reduce((s,x)=>s+Number(x.uiTokenAmount?.uiAmountString||0),0);
    if(after>before)tokenIn++;if(after<before)tokenOut++;
   }
