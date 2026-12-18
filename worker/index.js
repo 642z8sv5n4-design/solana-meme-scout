@@ -170,7 +170,7 @@ async function inspectWallets(targets,mint){
   const txs=sample.map(sig=>transactionMap.get(transactionIds.get(sig.signature))||null);
   let tokenIn=0,tokenOut=0,solIn=0,solOut=0,failed=0;const counterparties={},programs={},directTransfers=[];
   for(let i=0;i<sample.length;i++){
-   const sig=sample[i],tx=txs[i];if(sig.err){failed++;}if(!tx?.meta)continue;if(tx.meta.err){failed++;continue;}
+   const sig=sample[i],tx=txs[i];if(sig.err||tx?.meta?.err){failed++;continue;}if(!tx?.meta)continue;
    const keys=(tx.transaction?.message?.accountKeys||[]).map(k=>typeof k==="string"?k:k.pubkey);
    const instructions=[...(tx.transaction?.message?.instructions||[]),...((tx.meta.innerInstructions||[]).flatMap(g=>g.instructions||[]))];
    for(const ins of instructions){
