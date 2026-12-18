@@ -487,7 +487,7 @@ export default{async fetch(req,env){
     const data=await batch.json();
     batchSupported=Array.isArray(data)&&data.some(x=>x.id==="probe-slot"&&typeof x.result==="number")&&data.some(x=>x.id==="probe-version"&&x.result);
    }catch(e){error=(error?error+" ; ":"")+"Batch : "+String(e.message||e)}
-   return {endpoint:safeRpcEndpoint(provider.label),ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error:redactRpcSecrets(error)};
+   return {endpoint:provider.label==="Helius (clé configurée)"?provider.label:safeRpcEndpoint(provider.label),ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error:redactRpcSecrets(error)};
   }));
   const ok=probes.some(x=>x.slotOk&&x.batchSupported);
   return reply({ok,version:"meme-scout-20261218-49",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
