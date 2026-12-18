@@ -151,11 +151,13 @@ jobs:
           }
           // Cross-token regression: test holder parsing and wallet history on unrelated, established Solana assets.
           const regressionTokens = [
-            { name: 'BONK', mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa7Kj4z8t1u1x2pump', full: true },
+            { name: 'BONK', mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', full: true },
             { name: 'USDC', mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', full: false },
             { name: 'JUP', mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', full: true },
-            { name: 'WIF', mint: 'EKpQGSJtjMFqKZ9kQanSqYXRcF8fBopzL3o7nM8FjQ', full: false }
+            { name: 'WIF', mint: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm', full: false }
           ];
+          let tokenClassificationTests = 0;
+          let tokenFullAuditTests = 0;
           for (const token of regressionTokens) {
             const rr = await fetch('https://api.rugcheck.xyz/v1/tokens/' + token.mint + '/report');
             if (!rr.ok) { console.log(token.name + ' RugCheck HTTP ' + rr.status + ' — token-specific holder test unavailable'); continue; }
@@ -178,6 +180,7 @@ jobs:
                 classificationKnown: !!c?.technical || c?.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)',
                 nature: c?.nature || 'À VÉRIFIER', classificationReason: c?.classificationReason || '' };
             });
+            tokenClassificationTests++;
             console.log(token.name + ' classification:', JSON.stringify({ received: top.length, returned: cj.classifications.length,
               technical: cj.classifications.filter(x => x.technical).length,
               individual: cj.classifications.filter(x => x.nature === 'WALLET INDIVIDUEL (COMPTE SYSTEME)').length,
@@ -199,8 +202,11 @@ jobs:
                 missing, sampledWithTransactions: sampled, statuses: histories.map(x => x.status) }));
               if (!ar.ok || missing.length) throw new Error(token.name + ': missing wallet audit(s): ' + missing.join(', '));
               if (!sampled) throw new Error(token.name + ': RPC returned no transaction history for any audited wallet');
+              tokenFullAuditTests++;
             }
           }
+          if (tokenClassificationTests < 3) throw new Error('Fewer than 3 different tokens passed top-holder classification');
+          if (tokenFullAuditTests < 2) throw new Error('Fewer than 2 different tokens passed full wallet-history audit');
           const social = await fetch(workerBase, {
             method: 'POST',
             headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
