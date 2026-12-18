@@ -33,7 +33,9 @@ const RPC_ENDPOINTS=[
  "https://solana-rpc.publicnode.com",
  "https://moltnode.ag/solana",
  "https://public-solana-mainnet.rpcnode.dev",
- "https://api.blockvectra.com/v1/solana_mainnet/public"
+ "https://api.blockvectra.com/v1/solana_mainnet/public",
+ // OnFinality public mainnet endpoint: independent provider fallback.
+ "https://solana.api.onfinality.io/public"
 ];
 let rpcPreferredEndpoint=null;
 let rpcRequestQueue=Promise.resolve();
@@ -74,7 +76,7 @@ async function rpcRequest(endpoint,body){
 }
 function rpcOrder(heliusEndpoint){const endpoints=[...(heliusEndpoint?[heliusEndpoint]:[]),...RPC_ENDPOINTS];const preferred=rpcPreferredEndpoint&&endpoints.includes(rpcPreferredEndpoint)&&rpcPreferredEndpoint!==heliusEndpoint?[rpcPreferredEndpoint]:[];return [...(heliusEndpoint?[heliusEndpoint]:[]),...preferred,...endpoints.filter(x=>x!==heliusEndpoint&&x!==rpcPreferredEndpoint)];}
 async function rpc(method,params,heliusEndpoint=null){
- let last="RPC indisponible";
+ const errors=[];
  const order=rpcOrder(heliusEndpoint);
  for(const endpoint of order){
   try{
@@ -82,9 +84,12 @@ async function rpc(method,params,heliusEndpoint=null){
    if(j?.error)throw Error("RPC "+(j.error.code??"")+" "+(j.error.message||"erreur"));
    if(!j||!Object.prototype.hasOwnProperty.call(j,"result"))throw Error("Réponse RPC sans résultat");
    rpcPreferredEndpoint=endpoint;return j.result;
-  }catch(e){last=endpoint+" : "+String(e.message||e);if(endpoint===rpcPreferredEndpoint)rpcPreferredEndpoint=null}
+  }catch(e){
+   errors.push(endpoint+" : "+String(e.message||e));
+   if(endpoint===rpcPreferredEndpoint)rpcPreferredEndpoint=null;
+  }
  }
- throw Error(last);
+ throw Error(errors.join(" | ")||"RPC indisponible");
 }
 async function rpcFastFallback(method,params,heliusEndpoint=null){
  const endpoints=rpcOrder(heliusEndpoint);
