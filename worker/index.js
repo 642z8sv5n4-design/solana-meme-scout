@@ -1,5 +1,5 @@
 // Wallet audit: transaction-based FIABLE / SUSPECT / INDÉTERMINÉ verdicts.
-import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks, transactionTokenFlow, walletIndicatorCoverage, walletAlertRate, walletHolderLimit, aggregateHolderAccounts, selectWalletEvidenceSample } from "./wallet-audit-core.mjs";
+import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks, transactionTokenFlow, walletIndicatorCoverage, walletAlertRate, walletHolderLimit, aggregateHolderAccounts, selectWalletEvidenceSample, normalizeHeliusHistoryRecord } from "./wallet-audit-core.mjs";
 const ORIGIN="https://642z8sv5n4-design.github.io";
 const cors=o=>({"Access-Control-Allow-Origin":o===ORIGIN?ORIGIN:"null","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type","Vary":"Origin"});
 const reply=(d,s=200,o=ORIGIN)=>new Response(JSON.stringify(d),{status:s,headers:{...cors(o),"Content-Type":"application/json; charset=utf-8"}});
@@ -237,13 +237,13 @@ async function inspectWallets(targets,mint,heliusEndpoint=null,heliusApiKey=null
     const payload=await response.json();
     if(payload?.error)throw Error("Helius getTransactionsForAddress RPC "+(payload.error.code||"error")+": "+(payload.error.message||"réponse refusée"));
     if(!Array.isArray(payload?.result?.data))throw Error("Helius getTransactionsForAddress : réponse historique invalide");
-    const records=payload.result.data.filter(x=>x?.signature);
-    if(!records.length)return;
-    signatureMap.set(address,records.map(record=>{
-     const raw=record.meta&&record.transaction?record:(record.transaction?.meta?record.transaction:(record.rawTransaction||null));
-     const err=record.err??raw?.meta?.err??null;
-     if(raw)heliusRawBySignature.set(record.signature,raw);
-     return {signature:record.signature,blockTime:record.blockTime??raw?.blockTime??null,err};
+    const records=payload.result.data.map(normalizeHeliusHistoryRecord).filter(Boolean);
+    // A successful empty Helius response is a valid empty history, not a
+    // provider failure. Mark the address covered so public RPC fallbacks do
+    // not waste subrequests or turn rate limits into false missing activity.
+    signatureMap.set(address,records.map(({signature,blockTime,err,raw})=>{
+     if(raw)heliusRawBySignature.set(signature,raw);
+     return {signature,blockTime,err};
     }));
     const wallet=prepared.find(x=>x.walletAddress===address);
     for(const covered of [address,wallet?.holderAccount,wallet?.tokenAccountAddress,...(wallet?.holderAccounts||[])].filter(Boolean))heliusCoveredAddresses.add(covered);
@@ -503,7 +503,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-56",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-57",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   const probeList=[...RPC_ENDPOINTS.map(endpoint=>({endpoint,label:endpoint})),...(heliusEndpoint?[{endpoint:heliusEndpoint,label:"Helius (clé configurée)"}]:[])];
