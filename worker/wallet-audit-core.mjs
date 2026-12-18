@@ -148,3 +148,25 @@ export function walletAlertRate(wallets = []) {
     denominator: "SUSPECT + FIABLE; INDÉTERMINÉ exclu du taux, affiché séparément"
   };
 }
+
+export function aggregateHolderAccounts(holders = [], limit = 20) {
+  const owners = new Map();
+  for (const holder of holders || []) {
+    if (!holder || holder.technical || holder.technicalAccount) continue;
+    const owner = String(holder.owner || holder.address || "");
+    if (!owner) continue;
+    const ata = holder.holderAccount || (holder.owner && holder.address !== holder.owner ? holder.address : null);
+    const current = owners.get(owner);
+    if (current) {
+      current.pct += Number(holder.pct) || 0;
+      if (ata && !current.holderAccounts.includes(ata)) current.holderAccounts.push(ata);
+    } else {
+      owners.set(owner, {
+        ...holder, role: "DÉTENTEUR", address: owner, owner,
+        pct: Number(holder.pct) || 0,
+        holderAccount: ata || null, holderAccounts: ata ? [ata] : []
+      });
+    }
+  }
+  return [...owners.values()].sort((a, b) => b.pct - a.pct).slice(0, Math.max(0, Number(limit) || 0));
+}
