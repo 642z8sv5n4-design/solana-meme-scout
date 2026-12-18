@@ -42,7 +42,7 @@ async function runSocialAudit(ctx){
  if(ctx.tgurl){const tu=tgPublicUrl(ctx.tgurl);if(tu)urls.push({type:"Telegram public",url:tu});else urls.push({type:"Telegram fourni",url:ctx.tgurl})}
  if(ctx.xurl){urls.push({type:"Compte ou recherche X public",url:ctx.xurl})}else{const q="https://x.com/search?q="+encodeURIComponent('"'+(ctx.symbol||ctx.name)+'"')+"&src=typed_query";urls.push({type:"Recherche X publique",url:q})}
  try{
-  const response=await fetch("https://solana-meme-scout-642.jrjnzd55c4.workers.dev",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:ctx.address,name:ctx.name,symbol:ctx.symbol,onchain:ctx.onchain||{},urls})});
+  const response=await fetch("https://solana-meme-scout-642.jrjnzd55c4.workers.dev",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:ctx.address,name:ctx.name,symbol:ctx.symbol,onchain:ctx.onchain||{},urls}),signal:AbortSignal.timeout(65000)});
   const data=await response.json();
   if(!response.ok)throw Error(data.error||"Erreur serveur "+response.status);
   if(data.ok&&data.analysis){
@@ -54,7 +54,7 @@ async function runSocialAudit(ctx){
   }else{
    box.innerHTML='<div class="check"><b class="warn">Retour à l’analyse classique</b><p>'+safe(data.message||"Modèles IA indisponibles ou quota épuisé.")+'</p></div><p class="hint">Les sources publiques sont signalées, mais aucune analyse IA n’a été produite.</p>';
   }
- }catch(e){box.innerHTML='<div class="check"><b class="warn">Analyse IA indisponible</b><p>'+safe(e.message||"Erreur de connexion")+'</p><p class="hint">Tu peux toujours utiliser les données marché et sécurité de l’analyse classique.</p></div>'}
+ }catch(e){const msg=e.name==="TimeoutError"?"Le serveur met trop longtemps à répondre (65 secondes). L’enquête a été interrompue ; réessaie.":(e.message||"Erreur de connexion");box.innerHTML='<div class="check"><b class="warn">Analyse IA indisponible</b><p>'+safe(msg)+'</p><p class="hint">Tu peux toujours utiliser les données marché et sécurité de l’analyse classique.</p></div>'}
  finally{button.disabled=false}
 }
 
