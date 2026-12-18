@@ -42,6 +42,13 @@ jobs:
         if: always()
         run: |
           node --input-type=module <<'NODE'
+          const qualifiedHolderCoverage = (holders, histories) => {
+            const addresses = [...new Set(holders.filter(h => !h.technical).map(h => h.address).filter(Boolean))];
+            const byAddress = new Map(histories.map(w => [w.address, w]));
+            const identified = addresses.filter(address => ['FIABLE', 'SUSPECT'].includes(byAddress.get(address)?.status));
+            return { individualHolders: addresses.length, identified: identified.length, indeterminateOrMissing: addresses.length - identified.length,
+              percentIdentified: addresses.length ? Math.round(identified.length / addresses.length * 100) : 0 };
+          };
           const page = await fetch('https://642z8sv5n4-design.github.io/solana-meme-scout/?smoke=1');
           if (!page.ok) throw new Error('GitHub Pages HTTP ' + page.status);
           const html = await page.text();
@@ -171,6 +178,7 @@ jobs:
           const localReturned = new Set(localHistories.map(x => x.address));
           const localMissing = localExpected.filter(x => !localReturned.has(x));
           const localSampled = localHistories.filter(x => Number(x.historySampled || 0) > 0).length;
+          const localQualified = qualifiedHolderCoverage(localHolders, localHistories);
           console.log('LOCAL WORKER v22 DEPCAT INTEGRATION:', JSON.stringify({
             topHoldersReceived: localTop.length, classificationsReturned: localClass.classifications.length,
             technical: localClass.classifications.filter(x => x.technical).length,
@@ -178,12 +186,12 @@ jobs:
             unresolved: localClass.classifications.filter(x => !x.technical && x.nature !== 'WALLET INDIVIDUEL (COMPTE SYSTEME)').length,
             unresolvedDetails: localClass.classifications.filter(x => !x.technical && x.nature !== 'WALLET INDIVIDUEL (COMPTE SYSTEME)').map(x => ({ address: x.address, nature: x.nature, reason: x.classificationReason })),
             expectedWalletAudits: localExpected.length, returnedWalletAudits: localHistories.length,
-            missing: localMissing, sampledWithTransactions: localSampled,
+            missing: localMissing, sampledWithTransactions: localSampled, qualifiedHolderCoverage: localQualified,
             statuses: localHistories.map(x => x.status), coverage: localAudit.coverage
           }));
           if (!localClassResponse.ok || localMissing.length || localHistories.length !== localExpected.length ||
-              localSampled < Math.ceil(localExpected.length * 0.5)) {
-            throw new Error('Local Worker v23 DEPCAT integration failed: transaction-history coverage below 50% or wallet audit incomplete');
+              localSampled === 0 || localQualified.individualHolders === 0 || localQualified.identified < Math.ceil(localQualified.individualHolders * 0.4)) {
+            throw new Error('Local Worker DEPCAT integration failed: fewer than 40% of individual top holders have a FIABLE/SUSPECT verdict, or wallet audit incomplete');
           }
           if (localAudit.coverage?.walletsInspected !== localHistories.length) throw new Error('Local Worker v23 coverage counter mismatch');
           console.log('LOCAL WORKER v22 DEPCAT: PASS — real holders classified and wallet transaction history retrieved.');
@@ -234,6 +242,7 @@ jobs:
           const localBonkReturned = new Set(localBonkHistories.map(x => x.address));
           const localBonkMissing = localBonkExpected.filter(x => !localBonkReturned.has(x));
           const localBonkSampled = localBonkHistories.filter(x => Number(x.historySampled || 0) > 0).length;
+          const localBonkQualified = qualifiedHolderCoverage(localBonkHolders, localBonkHistories);
           console.log('LOCAL WORKER v22 BONK INTEGRATION:', JSON.stringify({
             topHoldersReceived: localBonkTop.length, classificationsReturned: localBonkClass.classifications.length,
             technical: localBonkClass.classifications.filter(x => x.technical).length,
@@ -241,7 +250,7 @@ jobs:
             unresolved: localBonkClass.classifications.filter(x => !x.technical && x.nature !== 'WALLET INDIVIDUEL (COMPTE SYSTEME)').length,
             unresolvedDetails: localBonkClass.classifications.filter(x => !x.technical && x.nature !== 'WALLET INDIVIDUEL (COMPTE SYSTEME)').map(x => ({ address: x.address, nature: x.nature, reason: x.classificationReason })),
             expectedWalletAudits: localBonkExpected.length, returnedWalletAudits: localBonkHistories.length,
-            missing: localBonkMissing, sampledWithTransactions: localBonkSampled,
+            missing: localBonkMissing, sampledWithTransactions: localBonkSampled, qualifiedHolderCoverage: localBonkQualified,
             statuses: localBonkHistories.map(x => x.status)
           }));
           console.log('BONK wallet evidence detail:', JSON.stringify(localBonkHistories.map(x => ({
@@ -252,8 +261,8 @@ jobs:
             reason: x.reason
           }))));
           if (!localBonkAuditResponse.ok || localBonkMissing.length || localBonkHistories.length !== localBonkExpected.length ||
-              localBonkSampled < Math.ceil(localBonkExpected.length * 0.2)) {
-            throw new Error('Local Worker v23 BONK integration failed: transaction-history coverage below 20% or wallet audit incomplete');
+              localBonkSampled === 0 || localBonkQualified.individualHolders === 0 || localBonkQualified.identified < Math.ceil(localBonkQualified.individualHolders * 0.4)) {
+            throw new Error('Local Worker BONK integration failed: fewer than 40% of individual top holders have a FIABLE/SUSPECT verdict, or wallet audit incomplete');
           }
           console.log('LOCAL WORKER v22 BONK: PASS — second token audited with real transaction history.');
 
@@ -352,7 +361,9 @@ jobs:
               if (w.status === 'FIABLE' && (Number(w.historySampled || 0) < 5 || Number(w.failedTransactionsInSample || 0) > 0 || Number(w.tokenOutflowsInSample || 0) > 1 || Number(w.repeatedOutgoingCounterparty || 0) > 0)) throw new Error('FIABLE status was assigned without sufficient clean transaction evidence: ' + w.address);
               if (w.status === 'SUSPECT' && !(Number(w.tokenOutflowsInSample || 0) >= 2 || Number(w.failedTransactionsInSample || 0) >= 2 || (Number(w.solOutInSample || 0) >= 5 && Number(w.solOutInSample || 0) > Math.max(Number(w.solInInSample || 0) * 4, 2) || Number(w.repeatedOutgoingCounterparty || 0) > 0 || (w.linksToSuspectWallets || []).length > 0))) throw new Error('SUSPECT status has no matching measured risk signal: ' + w.address);
             }
-            console.log('Wallet reliability rule checks passed:', JSON.stringify({ FIABLE: audited.filter(w => w.status === 'FIABLE').length, SUSPECT: audited.filter(w => w.status === 'SUSPECT').length, INDETERMINE: audited.filter(w => w.status === 'INDÉTERMINÉ').length }));
+            const deployedQualified = qualifiedHolderCoverage(auditHolders, audited);
+            console.log('Wallet reliability rule checks passed:', JSON.stringify({ FIABLE: audited.filter(w => w.status === 'FIABLE').length, SUSPECT: audited.filter(w => w.status === 'SUSPECT').length, INDETERMINE: audited.filter(w => w.status === 'INDÉTERMINÉ').length, qualifiedHolderCoverage: deployedQualified }));
+            if (deployedQualified.individualHolders === 0 || deployedQualified.identified < Math.ceil(deployedQualified.individualHolders * 0.4)) throw new Error('Deployed DEPCAT Worker: fewer than 40% of individual top holders have a FIABLE/SUSPECT verdict');
           } else {
             console.log('DEPCAT RugCheck HTTP', depcatResponse.status, '- real-token classification test skipped');
           }
@@ -405,10 +416,12 @@ jobs:
               const returned = new Set(histories.map(x => x.address));
               const missing = expected.filter(x => !returned.has(x));
               const sampled = histories.filter(x => Number(x.historySampled || 0) > 0).length;
+              const qualified = qualifiedHolderCoverage(auditHolders, histories);
               console.log(token.name + ' wallet-history audit:', JSON.stringify({ expected: expected.length, returned: histories.length,
-                missing, sampledWithTransactions: sampled, statuses: histories.map(x => x.status) }));
+                missing, sampledWithTransactions: sampled, qualifiedHolderCoverage: qualified, statuses: histories.map(x => x.status) }));
               if (!ar.ok || missing.length) throw new Error(token.name + ': missing wallet audit(s): ' + missing.join(', '));
               if (!sampled) throw new Error(token.name + ': RPC returned no transaction history for any audited wallet');
+              if (qualified.individualHolders === 0 || qualified.identified < Math.ceil(qualified.individualHolders * 0.4)) throw new Error(token.name + ': fewer than 40% of individual top holders have a FIABLE/SUSPECT verdict');
               const allowedStatuses = new Set(['FIABLE', 'SUSPECT', 'INDÉTERMINÉ']);
               for (const w of histories) {
                 if (!allowedStatuses.has(w.status)) throw new Error(token.name + ': invalid wallet status ' + w.status);
