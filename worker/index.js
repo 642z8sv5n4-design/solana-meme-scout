@@ -60,17 +60,29 @@ async function rpcBatch(calls){
  if(!calls.length)return [];
  let last="RPC batch indisponible";
  const order=[...(rpcPreferredEndpoint?[rpcPreferredEndpoint]:[]),...RPC_ENDPOINTS.filter(x=>x!==rpcPreferredEndpoint)];
+ const out=new Array(calls.length).fill(null);
+ let pending=calls.map((call,index)=>({call,index}));
  for(const endpoint of order){
+  if(!pending.length)break;
   try{
-   const j=await rpcRequest(endpoint,calls);
+   const j=await rpcRequest(endpoint,pending.map(x=>x.call));
    if(!Array.isArray(j))throw Error("Le fournisseur ne prend pas en charge les lots JSON-RPC");
    const byId=new Map(j.map(x=>[String(x.id),x]));
-   const out=calls.map(call=>byId.get(String(call.id)));
-   if(out.some(x=>!x))throw Error("Réponse batch incomplète");
-   rpcPreferredEndpoint=endpoint;return out.map(x=>x.error?null:x.result);
-  }catch(e){last=endpoint+" : "+String(e.message||e);if(endpoint===rpcPreferredEndpoint)rpcPreferredEndpoint=null}
+   const retry=[];
+   for(const item of pending){
+    const response=byId.get(String(item.call.id));
+    if(!response||response.error||response.result==null){retry.push(item);continue;}
+    out[item.index]=response.result;
+   }
+   if(retry.length<pending.length)rpcPreferredEndpoint=endpoint;
+   pending=retry;
+  }catch(e){
+   last=endpoint+" : "+String(e.message||e);
+   if(endpoint===rpcPreferredEndpoint)rpcPreferredEndpoint=null;
+  }
  }
- throw Error(last);
+ if(pending.length&&out.every(x=>x==null))throw Error(last);
+ return out;
 }
 async function inspectWallets(targets,mint){
  const tokenPrograms=["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
@@ -175,6 +187,12 @@ async function inspectWallets(targets,mint){
   for(let i=0;i<sample.length;i++){
    const sig=sample[i],tx=txs[i];if(sig.err||tx?.meta?.err){failed++;continue;}if(!tx?.meta)continue;
    const keys=(tx.transaction?.message?.accountKeys||[]).map(k=>typeof k==="string"?k:k.pubkey);
+   const tokenOwnerByAccount=new Map();
+   for(const balance of [...(tx.meta.preTokenBalances||[]),...(tx.meta.postTokenBalances||[])]){
+    const account=keys[balance.accountIndex];
+    if(account&&balance.owner)tokenOwnerByAccount.set(account,String(balance.owner));
+   }
+   const resolveOwner=address=>tokenOwnerByAccount.get(address)||address;
    const instructions=[...(tx.transaction?.message?.instructions||[]),...((tx.meta.innerInstructions||[]).flatMap(g=>g.instructions||[]))];
    for(const ins of instructions){
     const pid=ins.programId;if(pid)programs[pid]=(programs[pid]||0)+1;
@@ -182,8 +200,9 @@ async function inspectWallets(targets,mint){
     if(info&&(type==="transfer"||type==="transferchecked"||type==="transfer_checked")){
      const source=String(info.source||info.authority||""),destination=String(info.destination||"");
      const authority=String(info.authority||"");
-     if((source===x.walletAddress||authority===x.walletAddress)&&destination)directTransfers.push({direction:"SORTANT",counterparty:destination,asset:info.mint||"SOL",amount:info.tokenAmount?.uiAmountString||info.amount||info.lamports||null});
-     if(destination===x.walletAddress&&source)directTransfers.push({direction:"ENTRANT",counterparty:source,asset:info.mint||"SOL",amount:info.tokenAmount?.uiAmountString||info.amount||info.lamports||null});
+     const sourceOwner=resolveOwner(source),destinationOwner=resolveOwner(destination);
+     if((sourceOwner===x.walletAddress||authority===x.walletAddress)&&destination)directTransfers.push({direction:"SORTANT",counterparty:destinationOwner,tokenAccountCounterparty:destination!==destinationOwner?destination:null,asset:info.mint||"SOL",amount:info.tokenAmount?.uiAmountString||info.amount||info.lamports||null});
+     if(destinationOwner===x.walletAddress&&source)directTransfers.push({direction:"ENTRANT",counterparty:sourceOwner,tokenAccountCounterparty:source!==sourceOwner?source:null,asset:info.mint||"SOL",amount:info.tokenAmount?.uiAmountString||info.amount||info.lamports||null});
     }
    }
    const idx=keys.indexOf(x.walletAddress);if(idx>=0){const d=((tx.meta.postBalances?.[idx]||0)-(tx.meta.preBalances?.[idx]||0))/1e9;if(d>0)solIn+=d;else solOut+=Math.abs(d)}
@@ -197,7 +216,7 @@ async function inspectWallets(targets,mint){
   const usable=txs.filter((tx,i)=>!!tx?.meta&&!sample[i]?.err&&!tx.meta.err).length;
   const outgoingCounts={};
   for(const t of directTransfers.filter(t=>t.direction==="SORTANT"))outgoingCounts[t.counterparty]=(outgoingCounts[t.counterparty]||0)+1;
-  const repeatedTransfers=Object.values(outgoingCounts).some(n=>n>=3);
+  const repeatedTransfers=Object.entries(outgoingCounts).some(([address,n])=>n>=3&&walletAddresses.includes(address));
   const assessment=assessWalletBehavior({usableTransactions:usable,failedTransactions:failed,tokenOutflows:tokenOut,solIn,solOut,repeatedOutgoingCounterparty:repeatedTransfers});
   const data={...safeX,address:x.walletAddress,holderAccount:x.tokenAccount?x.address:(x.holderAccount||null),holderMint:x.holderMint||null,accountOwner:x.accountOwner,executable:x.executable,technicalAccount:false,accountKind:x.accountOwner==="11111111111111111111111111111111"?"WALLET_SYSTEM":"WALLET",signatureCountReturned:list.length,historySampled:usable,transactionsFetched:txs.filter(Boolean).length,failedTransactionsInSample:failed,firstObservedTimestamp:oldest,lastObservedTimestamp:newest,tokenInflowsInSample:tokenIn,tokenOutflowsInSample:tokenOut,solInInSample:Number(solIn.toFixed(4)),solOutInSample:Number(solOut.toFixed(4)),frequentCounterparties:counterpartiesTop,programs:Object.entries(programs).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([program,count])=>({program,count})),transactionsUnavailable:txs.filter(v=>!v).length,directTransfers:directTransfers.slice(0,20),fundingSourcesInSample:[...new Set(directTransfers.filter(t=>t.direction==="ENTRANT").map(t=>t.counterparty))].slice(0,8),repeatedOutgoingCounterparty:repeatedTransfers};
   data.status=assessment.status;
