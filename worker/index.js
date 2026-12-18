@@ -26,15 +26,25 @@ async function readPage(raw){
   return body.slice(0,5000);
  }catch(e){throw Error(last+" ; secours : "+String(e.message||e))}
 }
+const RPC_ENDPOINTS=[
+ "https://api.mainnet.solana.com",
+ "https://solana.api.onfinality.io/public",
+ "https://api.blockvectra.com/v1/solana_mainnet/public",
+ "https://public.rpc.solanavibestation.com"
+];
+let rpcCursor=0;
 async function rpc(method,params){
  let last="RPC indisponible";
- for(const endpoint of ["https://api.mainnet-beta.solana.com","https://solana-rpc.publicnode.com","https://rpc.ankr.com/solana"]){
+ const start=rpcCursor++%RPC_ENDPOINTS.length;
+ for(let i=0;i<RPC_ENDPOINTS.length;i++){
+  const endpoint=RPC_ENDPOINTS[(start+i)%RPC_ENDPOINTS.length];
   try{
-   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(4500)});
+   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(6500)});
    if(!r.ok)throw Error("HTTP "+r.status);
-   const j=await r.json();if(j.error)throw Error(j.error.message||"Erreur RPC");
+   const j=await r.json();if(j.error)throw Error("RPC "+(j.error.code??"")+" "+(j.error.message||"erreur"));
+   if(!j||!Object.prototype.hasOwnProperty.call(j,"result"))throw Error("Réponse RPC sans résultat");
    return j.result;
-  }catch(e){last=String(e.message||e)}
+  }catch(e){last=endpoint+" : "+String(e.message||e)}
  }
  throw Error(last);
 }
@@ -113,7 +123,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-9"},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-10"},200,o);
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
  try{
@@ -123,26 +133,43 @@ export default{async fetch(req,env){
    const depcatMint="B4v7fATuSdtNsJximsbLXZ5wMenSvujfED71xe5ZxrPk";
    const depcatPool="ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ";
    const tokenPrograms=["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
-   const prepared=holders.map(h=>({h,address:String(h.owner||h.address||"")}));
-   const unique=[...new Set(prepared.map(x=>x.address).filter(x=>x&&x!=="11111111111111111111111111111111"&&!(String(b.mint||"")===depcatMint&&x===depcatPool)))];
+   const prepared=holders.map(h=>({h,address:String(h.owner||h.address||""),holderAccount:String(h.holderAccount||(!h.owner?h.address:"")||"")}));
+   const unique=[...new Set(prepared.map(x=>x.address).filter(x=>x&&x!=="11111111111111111111111111111111"&&!(String(b.mint||"")===depcatMint&&[depcatPool].includes(x))))];
    let accountMap=new Map(),batchError=null;
    if(unique.length){
     try{
-     const result=await rpc("getMultipleAccounts",[unique,{encoding:"base64",commitment:"confirmed"}]);
+     const result=await rpc("getMultipleAccounts",[unique,{encoding:"jsonParsed",commitment:"confirmed"}]);
      const values=result?.value||[];
      unique.forEach((address,i)=>accountMap.set(address,values[i]||null));
     }catch(e){batchError=String(e.message||e)}
    }
-   const classifications=prepared.map(({h,address})=>{
-    if(address==="11111111111111111111111111111111")return {...h,technical:true,nature:"PROGRAMME SOLANA",classificationReason:"Adresse du System Program Solana : compte technique, pas un détenteur individuel."};
-    if(String(b.mint||"")===depcatMint&&[address,String(h.address||""),String(h.holderAccount||"")].includes(depcatPool))return {...h,technical:true,nature:"POOL DE LIQUIDITÉ PUMPSWAP",classificationReason:"Adresse de la pool PumpSwap DEPCAT confirmée par les données publiques du marché ; exclue des wallets individuels."};
+   const resolved=prepared.map(x=>{
+    const v=accountMap.get(x.address);
+    const parsed=v?.data?.parsed?.info;
+    const tokenAccount=!!(v&&tokenPrograms.includes(v.owner)&&parsed?.owner);
+    return {...x,initialAccount:v||null,tokenAccount,walletAddress:tokenAccount?String(parsed.owner):x.address,holderMint:tokenAccount?String(parsed.mint||""):null};
+   });
+   const walletAddresses=[...new Set(resolved.filter(x=>x.tokenAccount).map(x=>x.walletAddress).filter(Boolean).filter(a=>!accountMap.has(a)))];
+   let ownerMap=new Map();
+   if(walletAddresses.length){
+    try{
+     const result=await rpc("getMultipleAccounts",[walletAddresses,{encoding:"jsonParsed",commitment:"confirmed"}]);
+     (result?.value||[]).forEach((v,i)=>ownerMap.set(walletAddresses[i],v||null));
+    }catch(e){batchError=batchError||String(e.message||e)}
+   }
+   const classifications=resolved.map(x=>{
+    const {h,address,holderAccount,initialAccount,tokenAccount,walletAddress,holderMint}=x;
+    if(address==="11111111111111111111111111111111")return {...h,address,owner:address,holderAccount:holderAccount||null,technical:true,nature:"PROGRAMME SOLANA",classificationReason:"Adresse du System Program Solana : compte technique, pas un détenteur individuel."};
+    if(String(b.mint||"")===depcatMint&&[address,holderAccount].includes(depcatPool))return {...h,address,owner:address,holderAccount:holderAccount||null,technical:true,nature:"POOL DE LIQUIDITÉ PUMPSWAP",classificationReason:"Adresse de la pool PumpSwap DEPCAT confirmée par les données publiques du marché ; exclue des wallets individuels."};
     if(!address)return {...h,technical:false,nature:"INCONNU",classificationReason:"Adresse absente"};
-    const v=accountMap.get(address);
-    if(v===undefined&&batchError)return {...h,technical:false,nature:"À VÉRIFIER",classificationReason:"Lecture RPC groupée indisponible : "+batchError};
-    if(!v)return {...h,technical:false,nature:"COMPTE NON RÉSOLU",classificationReason:"Aucun compte retourné par le RPC ; ce résultat ne permet pas de conclure sur sa fiabilité."};
-    const owner=v.owner||null,executable=!!v.executable;
-    const technical=!!executable||!!(owner&&owner!=="11111111111111111111111111111111"&&!tokenPrograms.includes(owner));
-    return {...h,technical,nature:technical?(executable?"PROGRAMME EXÉCUTABLE":"COMPTE CONTRÔLÉ PAR UN PROGRAMME"):"WALLET INDIVIDUEL (COMPTE SYSTEME)",accountOwner:owner,executable,classificationReason:technical?"Adresse détenue par un programme Solana, pas un wallet individuel.":"Compte système Solana confirmé par le RPC ; l'historique des transactions est nécessaire pour évaluer son comportement."};
+    if(!initialAccount&&batchError)return {...h,address,owner:address,holderAccount:holderAccount||null,technical:false,nature:"À VÉRIFIER",classificationReason:"Lecture RPC groupée indisponible : "+batchError};
+    if(!initialAccount)return {...h,address,owner:address,holderAccount:holderAccount||null,technical:false,nature:"COMPTE NON RÉSOLU",classificationReason:"Aucun compte retourné par le RPC ; impossible de confirmer sa nature."};
+    if(tokenAccount&&!walletAddress)return {...h,address,owner:address,holderAccount:holderAccount||address,technical:false,nature:"COMPTE TOKEN NON RÉSOLU",classificationReason:"Le compte token n'a pas fourni de propriétaire décodable."};
+    const walletAccount=tokenAccount?(ownerMap.get(walletAddress)||null):initialAccount;
+    if(tokenAccount&&!walletAccount)return {...h,address:walletAddress,owner:walletAddress,holderAccount:holderAccount||address,holderMint,technical:false,nature:"PROPRIÉTAIRE NON RÉSOLU",classificationReason:"Le compte token est identifié, mais son propriétaire n'a pas pu être lu."};
+    const accountOwner=walletAccount?.owner||null,executable=!!walletAccount?.executable;
+    const technical=!!executable||!!(accountOwner&&accountOwner!=="11111111111111111111111111111111"&&!tokenPrograms.includes(accountOwner));
+    return {...h,address:walletAddress,owner:walletAddress,holderAccount:holderAccount||null,holderMint,technical,nature:technical?(executable?"PROGRAMME EXÉCUTABLE":"COMPTE CONTRÔLÉ PAR UN PROGRAMME"):"WALLET INDIVIDUEL (COMPTE SYSTEME)",accountOwner,executable,classificationReason:technical?"Adresse détenue par un programme Solana, pas un wallet individuel.":(tokenAccount?"Compte token décodé : propriétaire réel confirmé comme compte système Solana.":"Compte système Solana confirmé par le RPC ; l'historique des transactions est nécessaire pour évaluer son comportement.")};
    });
    return reply({ok:true,classifications},200,o);
   }
