@@ -327,9 +327,10 @@ async function inspectWallets(targets,mint,heliusEndpoint=null,heliusApiKey=null
  for(let pass=0;pass<1;pass++){
   const missingCalls=transactionRequests.filter(call=>!transactionMap.get(call.id));
   if(!missingCalls.length)break;
+  const retryCalls=missingCalls.length<=10?missingCalls:Array.from({length:10},(_,i)=>missingCalls[Math.floor(i*(missingCalls.length-1)/9)]);
   let recovered=0;
-  for(let i=0;i<missingCalls.length;i+=10){
-   const chunk=missingCalls.slice(i,i+10);
+  for(let i=0;i<retryCalls.length;i+=10){
+   const chunk=retryCalls.slice(i,i+10);
    try{
     const retried=await rpcBatchFast(chunk,heliusEndpoint);
     for(let j=0;j<chunk.length;j++){
@@ -345,9 +346,9 @@ async function inspectWallets(targets,mint,heliusEndpoint=null,heliusApiKey=null
  // Dernier recours ciblé : certains RPC répondent avec des lots incomplets
  // sans erreur, alors que getTransaction individuel retrouve bien l'archive.
  const stillMissing=transactionRequests.filter(call=>!transactionMap.get(call.id));
- // Bounded individual fallback: sample missing signatures evenly across all wallets.
+ // Bounded individual fallback: sample only a few missing signatures evenly across wallets.
  // Avoid hundreds of sequential provider retries turning one token audit into a timeout.
- const maxIndividualFallback=6;
+ const maxIndividualFallback=3;
  const fallbackCalls=stillMissing.length<=maxIndividualFallback?stillMissing:
   Array.from({length:maxIndividualFallback},(_,i)=>stillMissing[Math.floor(i*(stillMissing.length-1)/(maxIndividualFallback-1))]);
  const individualResults=await mapLimit(fallbackCalls,3,async call=>{
