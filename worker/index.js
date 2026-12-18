@@ -378,8 +378,14 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
   const data={...safeX,address:x.walletAddress,holderAccount:x.tokenAccount?x.address:(x.holderAccount||null),holderMint:x.holderMint||null,accountOwner:x.accountOwner,executable:x.executable,technicalAccount:false,accountKind:x.accountOwner==="11111111111111111111111111111111"?"WALLET_SYSTEM":"WALLET",signatureCountReturned:list.length,signatureCountOwner:(signatureMap.get(x.walletAddress||x.address)||[]).length,signatureCountHolderAccount:(x.holderAccount?(signatureMap.get(x.holderAccount)||[]).length:0),historySampled:usable,transactionsRequested:evidenceSelection.requested,transactionsFetched:txs.filter(Boolean).length,historyCompletenessPct:evidenceSelection.requested?Math.round(usable/evidenceSelection.requested*100):0,failedTransactionsInSample:failed,firstObservedTimestamp:oldest,lastObservedTimestamp:newest,tokenInflowsInSample:tokenIn,tokenOutflowsInSample:tokenOut,solInInSample:Number(solIn.toFixed(4)),solOutInSample:Number(solOut.toFixed(4)),frequentCounterparties:counterpartiesTop,programs:Object.entries(programs).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([program,count])=>({program,count})),transactionsUnavailable:unavailableTransactions,directTransfers:directTransfers.slice(0,20),fundingSourcesInSample:[...new Set(directTransfers.filter(t=>t.direction==="ENTRANT").map(t=>t.counterparty))].slice(0,8),repeatedOutgoingCounterparty:repeatedTransfers};
   data.status=assessment.status;
   data.reason=assessment.reason;
+  data.reliabilityScore=assessment.reliabilityScore;
+  data.confidencePct=assessment.confidencePct;
+  data.scoreMeaning=assessment.scoreMeaning;
   if(data.role==="NON_RÉSOLU"){
    data.status="INDÉTERMINÉ";
+   data.reliabilityScore=50;
+   data.confidencePct=0;
+   data.scoreMeaning="50/100 neutre faute de propriétaire confirmé ; aucune validation individuelle.";
    data.reason="Propriétaire du compte SPL non confirmé comme wallet individuel ; aucune classification individuelle n'est inventée. Suivi transactionnel exploratoire uniquement. "+assessment.reason;
   }
   if(data.status==="INDÉTERMINÉ"&&(signatureError||transactionError||accountError))data.reason+=" Erreur RPC : "+[accountError,signatureError,transactionError].filter(Boolean).join(" ; ");
@@ -399,13 +405,20 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
   if(w.linksToSuspectWallets.length){
    const reassessed=assessWalletBehavior({usableTransactions:w.historySampled,failedTransactions:w.failedTransactionsInSample,tokenOutflows:w.tokenOutflowsInSample,solIn:w.solInInSample,solOut:w.solOutInSample,repeatedOutgoingCounterparty:w.repeatedOutgoingCounterparty,linkedToSuspectWallet:true});
    w.status=reassessed.status;
+   w.reliabilityScore=reassessed.reliabilityScore;
+   w.confidencePct=reassessed.confidencePct;
+   w.scoreMeaning=reassessed.scoreMeaning;
    w.reason=reassessed.reason+" Transferts sortants répétés vers : "+w.linksToSuspectWallets.join(", ")+".";
   }else if(w.status==="FIABLE"&&(outgoing.length||incoming.length)){
    w.reason+=" Relation de transfert directe observée avec un autre détenteur du top ; ce lien est signalé séparément et ne suffit pas, à lui seul, à rendre le wallet suspect.";
   }
  }
  for(const w of results){
-  if(w.status==="FIABLE"&&w.historySampled<5){w.status="INDÉTERMINÉ";w.reason="Moins de 5 transactions réussies et exploitables : données insuffisantes."}
+  if(w.status==="FIABLE"&&w.historySampled<5){
+   w.status="INDÉTERMINÉ";w.reliabilityScore=50;
+   w.scoreMeaning="50/100 neutre faute de preuves suffisantes ; ce n'est pas une validation du wallet.";
+   w.reason="Moins de 5 transactions réussies et exploitables : données insuffisantes.";
+  }
  }
  return results;
 }
