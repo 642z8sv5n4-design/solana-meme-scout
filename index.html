@@ -47,12 +47,13 @@ function summarizeText(txt){const clean=txt.replace(/\s+/g," ").trim();const ter
 function walletCoverageHtml(c){
  if(!c)return "";
  const pct=Number(c.percent||0),target=c.targetPercent;
- const label=target===50?(c.meetsTarget?"OBJECTIF 50 % ATTEINT":"OBJECTIF 50 % NON ATTEINT"):"COUVERTURE WALLET";
- const cls=target===50?(c.meetsTarget?"good":"bad"):"warn";
+ const rankingComplete=c.rankingComplete!==false;
+ const label=target===50?(!rankingComplete?"OBJECTIF 50 % NON CERTIFIABLE — CLASSEMENT PARTIEL":(c.meetsTarget?"OBJECTIF 50 % ATTEINT":"OBJECTIF 50 % NON ATTEINT")):"COUVERTURE WALLET";
+ const cls=target===50?(!rankingComplete?"warn":(c.meetsTarget?"good":"bad")):"warn";
  const denominator=target===50?(c.targetHolders||20):(c.holders||0);
  const evidenceCount=fmt(c.holdersWithEvidence||0,0)+" / "+fmt(denominator,0);
  const detail=target===50
-  ?"Wallets individuels avec au moins "+fmt(c.minimumTransactionsPerWallet||3,0)+" transactions réellement récupérées : "+evidenceCount+" ciblés. Propriétaires individuels confirmés : "+fmt(c.holders||0,0)+". Seuil requis : 10 sur 20."
+  ?"Wallets individuels avec au moins "+fmt(c.minimumTransactionsPerWallet||3,0)+" transactions réellement récupérées : "+evidenceCount+" ciblés. Propriétaires individuels confirmés : "+fmt(c.holders||0,0)+". Seuil requis : 10 sur 20. "+(rankingComplete?"Classement exhaustif.":"Classement non exhaustif : le Top20 exact n’est pas garanti.")
   :"Wallets détenteurs avec au moins "+fmt(c.minimumTransactionsPerWallet||3,0)+" transactions réellement récupérées : "+evidenceCount+". Aucun seuil minimum imposé sous 2 M$.";
  return '<div class="check"><b class="'+cls+'">'+label+' · '+fmt(pct,0)+' %</b><p>'+detail+'</p><p class="hint">Les comptes techniques et le créateur sont exclus du calcul. Une absence d’historique n’est jamais transformée en indicateur positif ni en statut FIABLE.</p></div>';
 }
