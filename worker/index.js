@@ -39,7 +39,8 @@ async function rpc(method,params){
  throw Error(last);
 }
 async function inspectWallet(address,mint){
- if(!address||typeof address!=="string")return{address,status:"INDÉTERMINÉ",reason:"Adresse absente"};
+ if(!address||typeof address!=="string")return{address,status:"INDÉTERMINÉ",technicalAccount:false,accountKind:"INCONNU",reason:"Adresse absente"};
+ if(address==="11111111111111111111111111111111")return{address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:"PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Adresse du System Program Solana : compte technique, pas un wallet individuel."};
  try{
   const first=await rpc("getAccountInfo",[address,{encoding:"jsonParsed",commitment:"confirmed"}]);
   const firstValue=first?.value||null,parsed=firstValue?.data?.parsed?.info||null;
@@ -68,7 +69,7 @@ async function inspectWallet(address,mint){
   data.status=technical?"INDÉTERMINÉ":(suspicious?"SUSPECT":(sufficient&&failed===0&&tokenOut<=1?"FIABLE":"INDÉTERMINÉ"));
   data.reason=technical?"Compte contrôlé par un programme ou compte exécutable : ne pas le classer comme wallet individuel.":suspicious?"Signaux convergents dans l’échantillon : échecs et sorties de tokens répétées, ou sorties de tokens accompagnées de sorties SOL nettement supérieures aux entrées.":(sufficient&&failed===0&&tokenOut<=1?"Aucun signal suspect détecté dans les 3 transactions examinées ; cela ne garantit pas la fiabilité.":"Historique insuffisant ou ambigu : statut indéterminé.");
   return data;
- }catch(e){return{address,status:"INDÉTERMINÉ",reason:"Historique on-chain indisponible : "+String(e.message||e)}}
+ }catch(e){return{address,status:"INDÉTERMINÉ",technicalAccount:false,accountKind:"INCONNU",signatureCountReturned:0,historySampled:0,reason:"Historique on-chain indisponible : "+String(e.message||e)}}
 }
 
 async function within(promise,ms,label){let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label)),ms)})])}finally{clearTimeout(timer)}}
@@ -79,7 +80,7 @@ function isTechnicalHolder(h){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-5"},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-6"},200,o);
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
  try{
@@ -123,7 +124,7 @@ export default{async fetch(req,env){
    if(address&&!walletTargets.some(x=>x.address===address))walletTargets.push({role:"DÉTENTEUR",address,pct:h.pct??null});
   }
   const [walletHistory,sources]=await Promise.all([
-   Promise.all(walletTargets.slice(0,3).map(async w=>({...w,...await within(inspectWallet(w.address,String(b.token||"")),9000,"Audit wallet trop long")}))),
+   Promise.all(walletTargets.slice(0,3).map(async w=>({...w,...await within(inspectWallet(w.address,String(b.token||"")),6000,"Audit wallet trop long")}))),
    Promise.all(urls.map(async x=>{
     try{return{...x,content:await within(readPage(x.url),7000,"Lecture de source trop longue")}}catch(e){return{...x,error:String(e.message||e)}}
    }))
@@ -142,15 +143,15 @@ D) SOCIAL — C'EST ESSENTIEL : analyse les publications X récupérées, le com
 E) SYNTHÈSE : verdict social séparé, verdict créateur, verdict wallets/détenteurs, puis verdict global À ÉVITER / ATTENDRE / CANDIDAT À ÉTUDIER. Un détenteur probablement individuel non classé de 20 % ou plus impose au minimum ATTENDRE ; 30 % ou plus impose À ÉVITER tant qu'il n'est pas clairement classé comme compte technique. La concentration reste un risque même si la nature est identifiée, sauf pool/burn confirmé.
 F) FORMAT : réponds en français, avec titres courts et tableaux ou listes très lisibles. Commence par un verdict global. Sépare FAITS, INDICES et INCONNU. Cite les adresses exactes quand utiles. N'invente aucune transaction, identité, statistique, publication, partenariat ou conclusion de fiabilité. Une page Solscan non chargée ne constitue pas un historique analysé. Pour chaque wallet de walletHistory, fournis obligatoirement son statut pré-calculé, sa nature si identifiable, et une justification courte basée sur les transactions réellement échantillonnées. Le statut pré-calculé est un indicateur de comportement observé, pas une garantie morale ou financière. Ne transforme jamais une donnée manquante en FIABLE. Si historySampled est inférieur à 3, conserve INDÉTERMINÉ. Si le statut est SUSPECT, explique précisément le signal mesuré. Si FIABLE, précise « aucun signal suspect détecté dans l'échantillon », jamais « wallet garanti fiable ». Mentionne les sources qui ont échoué et ce que cela empêche de conclure.`;
   const models=[
-   {id:"@cf/google/gemma-4-26b-a4b-it",timeout:7000,options:{chat_template_kwargs:{enable_thinking:false}}},
-   {id:"@cf/zai-org/glm-4.7-flash",timeout:6500,options:{reasoning_effort:"low"}},
-   {id:"@cf/qwen/qwen3.8-27b",timeout:6500,options:{reasoning_effort:"low"}}
+   {id:"@cf/ibm-granite/granite-4.0-h-micro",timeout:11000,options:{}},
+   {id:"@cf/zai-org/glm-4.7-flash",timeout:9000,options:{reasoning_effort:"low"}},
+   {id:"@cf/google/gemma-4-26b-a4b-it",timeout:9000,options:{chat_template_kwargs:{enable_thinking:false}}}
   ];
   let answer=null,used=null,errors=[];
   for(const config of (env.AI?models:[])){
    const model=config.id;
    try{
-    const z=await within(env.AI.run(model,{messages:[{role:"system",content:"Tu es un analyste de risque factuel, méthodique et prudent. N'invente jamais de données."},{role:"user",content:prompt}],max_tokens:1300,temperature:0.15,...config.options}),config.timeout,"Délai du modèle dépassé");
+    const z=await within(env.AI.run(model,{messages:[{role:"system",content:"Tu es un analyste de risque factuel, méthodique et prudent. N'invente jamais de données."},{role:"user",content:prompt}],max_tokens:900,temperature:0.15,...config.options}),config.timeout,"Délai du modèle dépassé");
     const message=z?.choices?.[0]?.message;
     const candidate=message?.content??z?.response??z?.output_text??z?.result?.response??null;
     answer=typeof candidate==="string"?candidate:(Array.isArray(candidate)?candidate.map(x=>x?.text||"").join("\n"):null);
