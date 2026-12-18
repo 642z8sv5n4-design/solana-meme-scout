@@ -136,10 +136,15 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
   const technical=!!executable||!!(accountOwner&&accountOwner!=="11111111111111111111111111111111"&&!tokenPrograms.includes(accountOwner));
   return {...x,account,accountOwner,executable,technical};
  });
+ // A SPL holder may have its activity on the token account, not the owner address.
+ // Query both addresses so an empty owner history is not mistaken for inactivity.
  const walletAddresses=[...new Set(prepared.filter(x=>!x.technical).map(x=>x.walletAddress).filter(Boolean))];
+ const historyAddresses=[...new Set(prepared.filter(x=>!x.technical).flatMap(x=>
+  x.tokenAccount&&x.address!==x.walletAddress?[x.walletAddress,x.address]:[x.walletAddress]
+ ).filter(Boolean))];
  const signatureMap=new Map();let signatureError=null;
- for(let i=0;i<walletAddresses.length;i+=10){
-  const chunk=walletAddresses.slice(i,i+10);
+ for(let i=0;i<historyAddresses.length;i+=10){
+  const chunk=historyAddresses.slice(i,i+10);
   const calls=chunk.map((address,j)=>({jsonrpc:"2.0",id:"sig-"+i+"-"+j,method:"getSignaturesForAddress",params:[address,{limit:30,commitment:"confirmed"}]}));
   try{
    const results=await rpcBatch(calls,heliusEndpoint);
@@ -161,7 +166,9 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
  }
  const transactionRequests=[],transactionIds=new Map();
  for(const x of prepared.filter(x=>!x.technical)){
-  const list=signatureMap.get(x.walletAddress)||[];
+  const mergedSignatures=[...(signatureMap.get(x.walletAddress)||[]),...(x.tokenAccount?(signatureMap.get(x.address)||[]):[])];
+  const list=[...new Map(mergedSignatures.map(sig=>[sig.signature,sig])).values()]
+   .sort((a,b)=>(Number(b.blockTime)||0)-(Number(a.blockTime)||0));
   for(const sig of list.slice(0,20)){
    if(!transactionIds.has(sig.signature)){
     const id="tx-"+transactionRequests.length;
@@ -211,7 +218,10 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
   const {initialAccount,account,systemProgram,...safeX}=x;
   if(x.systemProgram)return {...safeX,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:"PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Adresse du System Program Solana : compte technique, pas un wallet individuel."};
   if(x.technical)return {...safeX,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:x.executable?"PROGRAMME":"COMPTE_GÉRÉ_PAR_PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Compte détenu ou exécuté par un programme Solana ; exclu du classement des wallets individuels."};
-  const list=signatureMap.get(x.walletAddress)||[],sample=list.slice(0,20);
+  const mergedSignatures=[...(signatureMap.get(x.walletAddress)||[]),...(x.tokenAccount?(signatureMap.get(x.address)||[]):[])];
+  const list=[...new Map(mergedSignatures.map(sig=>[sig.signature,sig])).values()]
+   .sort((a,b)=>(Number(b.blockTime)||0)-(Number(a.blockTime)||0));
+  const sample=list.slice(0,20);
   const txs=sample.map(sig=>transactionMap.get(transactionIds.get(sig.signature))||null);
   let tokenIn=0,tokenOut=0,solIn=0,solOut=0,failed=0;const counterparties={},programs={},directTransfers=[];
   for(let i=0;i<sample.length;i++){
@@ -261,15 +271,19 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
   const linked=(w.directTransfers||[]).filter(t=>audited.has(t.counterparty)&&t.counterparty!==w.address);
   const outgoing=linked.filter(t=>t.direction==="SORTANT");
   const incoming=linked.filter(t=>t.direction==="ENTRANT");
-  const linkedSuspect=linked.filter(t=>statusByAddress.get(t.counterparty)==="SUSPECT");
+  const linkedSuspect=outgoing.filter(t=>statusByAddress.get(t.counterparty)==="SUSPECT");
+  const suspectTransferCounts={};
+  for(const t of linkedSuspect)suspectTransferCounts[t.counterparty]=(suspectTransferCounts[t.counterparty]||0)+1;
+  const repeatedSuspectLinks=Object.entries(suspectTransferCounts).filter(([,count])=>count>=2).map(([address])=>address);
   w.linksToOtherAuditedWallets=[...new Set(linked.map(t=>t.counterparty))];
   w.transfersToOtherAuditedWallets=outgoing.length;
   w.transfersFromOtherAuditedWallets=incoming.length;
-  w.linksToSuspectWallets=[...new Set(linkedSuspect.map(t=>t.counterparty))];
-  if(linkedSuspect.length){
+  // One incoming transfer from a suspect wallet is not enough to accuse the recipient.
+  w.linksToSuspectWallets=w.historySampled>=3?repeatedSuspectLinks:[];
+  if(w.linksToSuspectWallets.length){
    const reassessed=assessWalletBehavior({usableTransactions:w.historySampled,failedTransactions:w.failedTransactionsInSample,tokenOutflows:w.tokenOutflowsInSample,solIn:w.solInInSample,solOut:w.solOutInSample,repeatedOutgoingCounterparty:w.repeatedOutgoingCounterparty,linkedToSuspectWallet:true});
    w.status=reassessed.status;
-   w.reason=reassessed.reason+" Adresses liées : "+w.linksToSuspectWallets.join(", ")+".";
+   w.reason=reassessed.reason+" Transferts sortants répétés vers : "+w.linksToSuspectWallets.join(", ")+".";
   }else if(w.status==="FIABLE"&&(outgoing.length||incoming.length)){
    w.reason+=" Relation de transfert directe observée avec un autre détenteur du top ; ce lien est signalé séparément et ne suffit pas, à lui seul, à rendre le wallet suspect.";
   }
@@ -320,7 +334,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-29",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-30",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   const probeList=[...RPC_ENDPOINTS.map(endpoint=>({endpoint,label:endpoint})),...(heliusEndpoint?[{endpoint:heliusEndpoint,label:"Helius (clé configurée)"}]:[])];
