@@ -1,3 +1,4 @@
+// Clean reissue: wallet transaction audit + funding/link checks; preserve v18 logic.
 const ORIGIN="https://642z8sv5n4-design.github.io";
 const cors=o=>({"Access-Control-Allow-Origin":o===ORIGIN?ORIGIN:"null","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type","Vary":"Origin"});
 const reply=(d,s=200,o=ORIGIN)=>new Response(JSON.stringify(d),{status:s,headers:{...cors(o),"Content-Type":"application/json; charset=utf-8"}});
@@ -267,7 +268,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-18"},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-19"},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const probes=await Promise.all(RPC_ENDPOINTS.map(async endpoint=>{
    const started=Date.now();let slotOk=false,batchSupported=false,slot=null,error=null;
@@ -290,7 +291,7 @@ export default{async fetch(req,env){
    return {endpoint,ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error};
   }));
   const ok=probes.some(x=>x.batchSupported);
-  return reply({ok,version:"meme-scout-20261218-18",probes},ok?200:503,o);
+  return reply({ok,version:"meme-scout-20261218-19",probes},ok?200:503,o);
  }
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
