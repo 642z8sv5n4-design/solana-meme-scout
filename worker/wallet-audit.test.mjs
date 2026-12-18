@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks, transactionTokenFlow, walletAlertRate, aggregateHolderAccounts } from "./wallet-audit-core.mjs";
+import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks, transactionTokenFlow, walletAlertRate, aggregateHolderAccounts, selectWalletEvidenceSample } from "./wallet-audit-core.mjs";
 const cases = [
   ["historique propre de 5 transactions", { usableTransactions: 5 }, "FIABLE"],
   ["historique insuffisant", { usableTransactions: 4 }, "INDÉTERMINÉ"],
@@ -161,3 +161,19 @@ assert.deepEqual(ranked.map(x => x.address), ["owner-a", "owner-b"]);
 assert.equal(ranked[0].pct, 11);
 assert.deepEqual(ranked[0].holderAccounts, ["ata-a1", "ata-a2"]);
 console.log("PASS classement Top N : agrégation multi-ATA avant sélection, comptes techniques exclus");
+
+const evidenceSignatures=Array.from({length:10},(_,i)=>({signature:"sig-"+i,err:null}));
+const evidenceTxs=new Map([
+  ["sig-0",null],["sig-1",null],["sig-2",null],
+  ["sig-3",{meta:{err:null}}],["sig-4",null],
+  ["sig-5",{meta:{err:null}}],["sig-6",{meta:{err:null}}],
+  ["sig-7",{meta:{err:null}}],["sig-8",{meta:{err:null}}],["sig-9",{meta:{err:null}}]
+]);
+const evidence=selectWalletEvidenceSample(evidenceSignatures,evidenceTxs,5,10);
+assert.equal(evidence.sample.length,5);
+assert.equal(evidence.sample[0].signature.signature,"sig-3");
+assert.equal(evidence.unavailable,0);
+const evidenceShort=selectWalletEvidenceSample(evidenceSignatures,new Map(),5,10);
+assert.equal(evidenceShort.sample.length,0);
+assert.equal(evidenceShort.unavailable,5);
+console.log("PASS historique wallet : transactions inaccessibles sautées au profit de signatures suivantes, sans masquer les manquantes");
