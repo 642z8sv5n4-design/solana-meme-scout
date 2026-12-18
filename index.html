@@ -104,9 +104,9 @@ async function analyse(){
    const owner=String(h.owner||"");
    const address=owner||String(h.address||"");
    const holderAccount=String(h.address||"");
-   const depcatPool=address==="ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ"||owner==="ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ"||holderAccount==="ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ";
-   const labelTechnical=depcatPool||!!(h.isLp||h.isLP||h.isPool||h.isBurn||h.isBurned||h.isProgram||h.isLocked||h.isVault||h.isLiquidityPool)||/pool|liquidity|burn|dead|locker|vault|program|incinerat|amm|market maker/i.test(label);
-   return {pct,label,address,owner,holderAccount,technical:labelTechnical,classificationKnown:labelTechnical,nature:depcatPool?"POOL DE LIQUIDITÉ PUMPSWAP":(labelTechnical?"COMPTE TECHNIQUE SIGNALÉ":"À VÉRIFIER")};
+   // Aucune adresse de pool n'est codée en dur : la nature est déterminée par les métadonnées et le contrôle RPC du programme propriétaire, pour chaque mint.
+   const labelTechnical=!!(h.isLp||h.isLP||h.isPool||h.isBurn||h.isBurned||h.isProgram||h.isLocked||h.isVault||h.isLiquidityPool)||/pool|liquidity|burn|dead|locker|vault|program|incinerat|amm|market maker/i.test(label);
+   return {pct,label,address,owner,holderAccount,technical:labelTechnical,classificationKnown:labelTechnical,nature:labelTechnical?"COMPTE TECHNIQUE SIGNALÉ":"À VÉRIFIER"};
   }).filter(h=>Number.isFinite(h.pct)&&h.pct>0).sort((a,b)=>b.pct-a.pct);
   // Vérification RPC du propriétaire réel : les comptes détenus par un programme (ex. pool AMM/PDA) ne sont pas des wallets individuels.
   try{
