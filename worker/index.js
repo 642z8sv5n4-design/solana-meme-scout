@@ -73,6 +73,20 @@ async function rpc(method,params,heliusEndpoint=null){
  }
  throw Error(last);
 }
+async function rpcFastFallback(method,params,heliusEndpoint=null){
+ const endpoints=[...(heliusEndpoint?[heliusEndpoint]:[]),"https://moltnode.ag/solana"];
+ for(const endpoint of [...new Set(endpoints)]){
+  try{
+   await paceRpcRequest();
+   const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(4500)});
+   if(!response.ok)continue;
+   const data=await response.json();
+   if(data?.error||!Object.prototype.hasOwnProperty.call(data||{},"result")||data.result==null)continue;
+   return data.result;
+  }catch{}
+ }
+ return null;
+}
 async function rpcBatch(calls,heliusEndpoint=null){
  if(!calls.length)return [];
  let last="RPC batch indisponible";
@@ -212,14 +226,20 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
  // Dernier recours ciblé : certains RPC répondent avec des lots incomplets
  // sans erreur, alors que getTransaction individuel retrouve bien l'archive.
  const stillMissing=transactionRequests.filter(call=>!transactionMap.get(call.id));
- const individualResults=await mapLimit(stillMissing,6,async call=>{
-  try{return {id:call.id,tx:await rpc("getTransaction",call.params,heliusEndpoint),error:null}}
+ // Bounded individual fallback: sample missing signatures evenly across all wallets.
+ // Avoid hundreds of sequential provider retries turning one token audit into a timeout.
+ const fallbackLimit=Math.min(100,stillMissing.length);
+ const fallbackStride=fallbackLimit?Math.max(1,Math.ceil(stillMissing.length/fallbackLimit)):1;
+ const fallbackCalls=stillMissing.filter((_,index)=>index%fallbackStride===0).slice(0,fallbackLimit);
+ const individualResults=await mapLimit(fallbackCalls,10,async call=>{
+  try{return {id:call.id,tx:await rpcFastFallback("getTransaction",call.params,heliusEndpoint),error:null}}
   catch(e){return {id:call.id,tx:null,error:String(e.message||e)}}
  });
  for(const result of individualResults){
   if(result.tx)transactionMap.set(result.id,result.tx);
   else if(result.error)transactionError=transactionError||result.error;
  }
+ if(stillMissing.length>fallbackCalls.length)transactionError=transactionError||"Récupération individuelle limitée à "+fallbackCalls.length+" transaction(s) sur "+stillMissing.length+" manquante(s) pour éviter un dépassement de délai.";
  const results=prepared.map(x=>{
   const address=x.walletAddress||x.address;
   const {initialAccount,account,systemProgram,...safeX}=x;
@@ -338,7 +358,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-37",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-38",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   const probeList=[...RPC_ENDPOINTS.map(endpoint=>({endpoint,label:endpoint})),...(heliusEndpoint?[{endpoint:heliusEndpoint,label:"Helius (clé configurée)"}]:[])];
@@ -364,7 +384,7 @@ export default{async fetch(req,env){
    return {endpoint:provider.label,ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error};
   }));
   const ok=probes.some(x=>x.batchSupported);
-  return reply({ok,version:"meme-scout-20261218-37",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
+  return reply({ok,version:"meme-scout-20261218-38",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
  }
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
