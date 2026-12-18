@@ -174,7 +174,7 @@ jobs:
             if (holders.some(h => !h.address || !Number.isFinite(Number(h.pct)) || Number(h.pct) <= 0)) throw new Error(name + ': malformed top-holder result');
             const classifiedResponse = await localRpcWorker.fetch(new Request('https://local.worker/classify-holders', {
               method:'POST', headers:{Origin:'https://642z8sv5n4-design.github.io','Content-Type':'application/json'},
-              body:JSON.stringify({mint,holders:holders.map(h=>({address:h.owner||h.address,owner:h.owner||'',holderAccount:h.address,pct:h.pct}))})
+              body:JSON.stringify({mint,holders:holders.map(h=>({address:h.owner||h.address,owner:h.owner||'',holderAccount:h.holderAccount||h.address,holderAccounts:h.holderAccounts||[],pct:h.pct}))})
             }), {});
             const classified = await classifiedResponse.json();
             if (!classifiedResponse.ok || classified.classifications?.length !== holders.length) throw new Error(name + ': committed Worker did not classify every RPC top holder');
@@ -223,7 +223,7 @@ jobs:
           const localClassResponse = await localWorker.fetch(new Request('https://local.worker/classify-holders', {
             method: 'POST', headers: { Origin: localOrigin, 'Content-Type': 'application/json' },
             body: JSON.stringify({ mint: localMint, holders: localTop.map(h => ({
-              address: h.owner || h.address, owner: h.owner || '', holderAccount: h.address, pct: h.pct
+              address: h.owner || h.address, owner: h.owner || '', holderAccount: h.holderAccount || h.address, holderAccounts: h.holderAccounts || [], pct: h.pct
             })) })
           }), { HELIUS_API_KEY: process.env.HELIUS_API_KEY || "" });
           const localClass = await localClassResponse.json();
@@ -233,7 +233,7 @@ jobs:
           const localHolders = localTop.map(h => {
             const c = localMap.get(h.owner || h.address) || localMap.get(h.address);
             return { address: c?.owner || c?.address || h.owner || h.address, owner: c?.owner || h.owner || '',
-              holderAccount: h.address, pct: h.pct, technical: !!c?.technical,
+              holderAccount: h.holderAccount || h.address, holderAccounts: h.holderAccounts || [], pct: h.pct, technical: !!c?.technical,
               classificationKnown: !!c?.technical || c?.nature === 'WALLET SOLANA NATIF (SYSTEM PROGRAM)',
               nature: c?.nature || 'À VÉRIFIER', classificationReason: c?.classificationReason || '' };
           });
@@ -286,7 +286,7 @@ jobs:
           const localBonkClassResponse = await localWorker.fetch(new Request('https://local.worker/classify-holders', {
             method: 'POST', headers: { Origin: localOrigin, 'Content-Type': 'application/json' },
             body: JSON.stringify({ mint: localBonkMint, holders: localBonkTop.map(h => ({
-              address: h.owner || h.address, owner: h.owner || '', holderAccount: h.address, pct: h.pct
+              address: h.owner || h.address, owner: h.owner || '', holderAccount: h.holderAccount || h.address, holderAccounts: h.holderAccounts || [], pct: h.pct
             })) })
           }), { HELIUS_API_KEY: process.env.HELIUS_API_KEY || "" });
           const localBonkClass = await localBonkClassResponse.json();
@@ -298,7 +298,7 @@ jobs:
           const localBonkHolders = localBonkTop.map(h => {
             const c = localBonkMap.get(h.owner || h.address) || localBonkMap.get(h.address);
             return { address: c?.owner || c?.address || h.owner || h.address, owner: c?.owner || h.owner || '',
-              holderAccount: h.address, pct: h.pct, technical: !!c?.technical,
+              holderAccount: h.holderAccount || h.address, holderAccounts: h.holderAccounts || [], pct: h.pct, technical: !!c?.technical,
               classificationKnown: !!c?.technical || c?.nature === 'WALLET SOLANA NATIF (SYSTEM PROGRAM)',
               nature: c?.nature || 'À VÉRIFIER', classificationReason: c?.classificationReason || '' };
           });
@@ -368,7 +368,7 @@ jobs:
                 const health = await fetch(candidate + '/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(5000) });
                 const healthData = await health.json();
                 console.log('Worker health candidate:', candidate, 'attempt', attempt + 1, health.status, JSON.stringify(healthData));
-                if (health.ok && healthData.version === 'meme-scout-20261218-59') { workerBase = candidate; workerVersion = healthData.version; break; }
+                if (health.ok && healthData.version === 'meme-scout-20261218-60') { workerBase = candidate; workerVersion = healthData.version; break; }
               } catch (e) { console.log('Worker candidate unavailable:', candidate, String(e)); }
               if (attempt < 9) await new Promise(resolve => setTimeout(resolve, 3000));
             }
@@ -388,7 +388,7 @@ jobs:
           if (worker.status !== 200 || allowed !== 'https://642z8sv5n4-design.github.io') throw new Error('Cloudflare Worker CORS/preflight failed: HTTP ' + worker.status + ', origin=' + allowed);
           console.log('Cloudflare Worker: CORS preflight passed');
           console.log('Running live regression checks against Worker v43 only.');
-          if (workerVersion === 'meme-scout-20261218-59') {
+          if (workerVersion === 'meme-scout-20261218-60') {
           const knownPool = 'ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ';
           const poolCheckResponse = await fetch(workerBase + '/classify-holders', {
             method: 'POST',
@@ -414,7 +414,7 @@ jobs:
               method: 'POST',
               headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
               signal: AbortSignal.timeout(6000),
-              body: JSON.stringify({ mint: depcatMint, holders: top.map(h => ({ address: h.owner || h.address, owner: h.owner || '', holderAccount: h.address, pct: h.pct })) })
+              body: JSON.stringify({ mint: depcatMint, holders: top.map(h => ({ address: h.owner || h.address, owner: h.owner || '', holderAccount: h.holderAccount || h.address, holderAccounts: h.holderAccounts || [], pct: h.pct })) })
             });
             const classified = await classifiedResponse.json();
             if (!classifiedResponse.ok || !Array.isArray(classified.classifications) || classified.classifications.length !== top.length) throw new Error('DEPCAT holder classification endpoint failed or did not return every requested holder');
@@ -426,7 +426,7 @@ jobs:
             const auditHolders = top.map(h => {
               const address = h.owner || h.address;
               const c = classificationByAddress.get(address) || classificationByAddress.get(h.address);
-              return { address, owner: h.owner || '', holderAccount: h.address, pct: h.pct,
+              return { address, owner: h.owner || '', holderAccount: h.holderAccount || h.address, holderAccounts: h.holderAccounts || [], pct: h.pct,
                 technical: !!c?.technical, classificationKnown: !!c?.technical || c?.nature === 'WALLET SOLANA NATIF (SYSTEM PROGRAM)',
                 nature: c?.nature || 'À VÉRIFIER', classificationReason: c?.classificationReason || '' };
             });
@@ -500,7 +500,7 @@ jobs:
             const cr = await fetch(workerBase + '/classify-holders', {
               method: 'POST', headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
               signal: AbortSignal.timeout(30000),
-              body: JSON.stringify({ mint: token.mint, holders: top.map(h => ({ address: h.owner || h.address, owner: h.owner || '', holderAccount: h.address, pct: h.pct })) })
+              body: JSON.stringify({ mint: token.mint, holders: top.map(h => ({ address: h.owner || h.address, owner: h.owner || '', holderAccount: h.holderAccount || h.address, holderAccounts: h.holderAccounts || [], pct: h.pct })) })
             });
             const cj = await cr.json();
             if (!cr.ok || !Array.isArray(cj.classifications) || cj.classifications.length !== top.length) throw new Error(token.name + ': classification did not return every RPC top holder');
@@ -509,7 +509,7 @@ jobs:
             const auditHolders = top.map(h => {
               const c = cMap.get(h.owner || h.address) || cMap.get(h.address);
               return { address: c?.owner || c?.address || h.owner || h.address, owner: c?.owner || h.owner || '',
-                holderAccount: h.address, pct: h.pct, technical: !!c?.technical,
+                holderAccount: h.holderAccount || h.address, holderAccounts: h.holderAccounts || [], pct: h.pct, technical: !!c?.technical,
                 classificationKnown: !!c?.technical || c?.nature === 'WALLET SOLANA NATIF (SYSTEM PROGRAM)',
                 nature: c?.nature || 'À VÉRIFIER', classificationReason: c?.classificationReason || '' };
             });
