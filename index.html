@@ -47,9 +47,9 @@ function summarizeText(txt){const clean=txt.replace(/\s+/g," ").trim();const ter
 function walletCoverageHtml(c){
  if(!c)return "";
  const pct=Number(c.percent||0),target=c.targetPercent;
- const label=target===80?(c.meetsTarget?"OBJECTIF 80 % ATTEINT":"OBJECTIF 80 % NON ATTEINT"):"COUVERTURE WALLET";
- const cls=target===80?(c.meetsTarget?"good":"bad"):"warn";
- return '<div class="check"><b class="'+cls+'">'+label+' · '+fmt(pct,0)+' %</b><p>Wallets détenteurs avec au moins '+fmt(c.minimumTransactionsPerWallet||3,0)+' transactions réellement récupérées : '+fmt(c.holdersWithEvidence||0,0)+' / '+fmt(c.holders||0,0)+'. '+(target===80?'Seuil requis pour une capitalisation supérieure ou égale à 2 M$ : 80 %.':'Objectif automatique de 80 % activé à partir de 2 M$.')+'</p><p class="hint">Les comptes techniques et le créateur sont exclus du calcul. Une absence d’historique n’est jamais transformée en indicateur positif ni en statut FIABLE.</p></div>';
+ const label=target===50?(c.meetsTarget?"OBJECTIF 50 % ATTEINT":"OBJECTIF 50 % NON ATTEINT"):"COUVERTURE WALLET";
+ const cls=target===50?(c.meetsTarget?"good":"bad"):"warn";
+ return '<div class="check"><b class="'+cls+'">'+label+' · '+fmt(pct,0)+' %</b><p>Wallets détenteurs avec au moins '+fmt(c.minimumTransactionsPerWallet||3,0)+' transactions réellement récupérées : '+fmt(c.holdersWithEvidence||0,0)+' / '+fmt(c.holders||0,0)+'. '+(target===50?'Seuil requis pour une capitalisation supérieure ou égale à 2 M$ : 50 %.':'Aucun seuil minimum imposé sous 2 M$.')+'</p><p class="hint">Les comptes techniques et le créateur sont exclus du calcul. Une absence d’historique n’est jamais transformée en indicateur positif ni en statut FIABLE.</p></div>';
 }
 
 
@@ -61,7 +61,7 @@ function walletAlertHtml(a){
 }
 
 function renderWalletDashboard(ctx,data){
- const holders=(ctx.onchain?.topHolders||[]).slice(0,20);
+ const holders=(ctx.onchain?.topHolders||[]).slice(0,Number(ctx.marketCapUsd)<500000?10:20);
  const history=Array.isArray(data.walletHistory)?data.walletHistory:[];
  const byAddress=new Map();
  for(const w of history)for(const k of [w.address,w.holderAccount,w.sourceAddress,w.tokenAccount,...(w.holderAccounts||[])].filter(Boolean))byAddress.set(k,w);
@@ -81,7 +81,7 @@ function renderWalletDashboard(ctx,data){
  const conclusive=Number(alert.conclusive||0);
  const rate=alert.alertRatePct==null?"Non calculable":fmt(alert.alertRatePct,0)+" %";
  const cov=Number(coverage.percent||0);
- const confidence=cov>=80&&Number(alert.indeterminate||0)<=Math.max(1,total*.2)?"ÉLEVÉE":cov>=50?"MOYENNE":"FAIBLE";
+ const confidence=cov>=50&&Number(alert.indeterminate||0)<=Math.max(1,total*.5)?"MOYENNE":cov>=25?"FAIBLE":"TRÈS FAIBLE";
  $("walletOverview").innerHTML=
   metric("Détenteurs individuels",fmt(total,0))+
   metric("Wallets suspects",fmt(alert.suspect||0,0))+
@@ -124,7 +124,7 @@ async function runSocialAudit(ctx){
    const walletRows=(data.walletHistory||[]).map(w=>'<div class="check"><b class="'+(w.status==="SUSPECT"?"bad":w.status==="FIABLE"?"good":"warn")+'">'+safe(w.role||"WALLET")+' · '+safe(w.status||"INDÉTERMINÉ")+'</b><p><code>'+safe(w.address||"adresse inconnue")+'</code></p><p>Transactions exploitables : '+fmt(w.historySampled||0,0)+' / '+fmt(w.transactionsRequested||w.signatureCountReturned||0,0)+' · Historique récupéré : '+fmt(w.historyCompletenessPct||0,0)+' % · Non récupérées : '+fmt(w.transactionsUnavailable||0,0)+'</p><p>Entrées token : '+fmt(w.tokenInflowsInSample||0,0)+' · Sorties token : '+fmt(w.tokenOutflowsInSample||0,0)+' · Échecs : '+fmt(w.failedTransactionsInSample||0,0)+'</p><p>Entrées SOL : '+fmt(w.solInInSample||0,3)+' SOL · Sorties SOL : '+fmt(w.solOutInSample||0,3)+' SOL · Transferts sortants répétés vers un même wallet : '+(w.repeatedOutgoingCounterparty?'OUI':'NON')+'</p>'+(w.fundingSourcesInSample?.length?'<p>Sources de financement observées : '+w.fundingSourcesInSample.map(a=>'<code>'+safe(a)+'</code>').join(' · ')+'</p>':'')+(w.linksToSuspectWallets?.length?'<p class="bad">Liens directs vers des wallets SUSPECT : '+w.linksToSuspectWallets.map(a=>'<code>'+safe(a)+'</code>').join(' · ')+'</p>':'')+(w.linksToOtherAuditedWallets?.length?'<p>Transferts directs avec des wallets du top : '+w.linksToOtherAuditedWallets.map(a=>'<code>'+safe(a)+'</code>').join(' · ')+'</p>':'')+'<p>'+safe(w.reason||"Historique insuffisant")+'</p></div>').join("");
    if(walletRows)html+='<h3 class="subhead">Contrôle direct des wallets sur Solana</h3>'+walletRows;
    html+='<p class="hint">Sources consultées : '+(data.sources||[]).map(x=>safe(x.type)+": "+(x.ok?"contenu récupéré":"indisponible")).join(" · ")+'</p>';
-   box.innerHTML=html;finalStatus=data.mode==="classique"?"Analyse terminée : rapport automatique de secours affiché, wallets vérifiés.":"Analyse terminée : rapport IA reçu et wallets vérifiés."; if(data.walletCoverage?.targetPercent===80&&!data.walletCoverage.meetsTarget)finalStatus+=" Attention : couverture wallet sous le seuil 80 %.";
+   box.innerHTML=html;finalStatus=data.mode==="classique"?"Analyse terminée : rapport automatique de secours affiché, wallets vérifiés.":"Analyse terminée : rapport IA reçu et wallets vérifiés."; if(data.walletCoverage?.targetPercent===50&&!data.walletCoverage.meetsTarget)finalStatus+=" Attention : couverture wallet sous le seuil 50 %.";
   }else{
    let fallback='<div class="check"><b class="warn">Retour à l’analyse classique</b><p>'+safe(data.message||"Modèles IA indisponibles ou quota épuisé.")+'</p></div>';
    const walletRows=(data.walletHistory||[]).map(w=>'<div class="check"><b class="'+(w.status==="SUSPECT"?"bad":w.status==="FIABLE"?"good":"warn")+'">'+safe(w.role||"WALLET")+' · '+safe(w.status||"INDÉTERMINÉ")+'</b><p><code>'+safe(w.address||"adresse inconnue")+'</code></p><p>Transactions exploitables : '+fmt(w.historySampled||0,0)+' / '+fmt(w.transactionsRequested||w.signatureCountReturned||0,0)+' · Historique récupéré : '+fmt(w.historyCompletenessPct||0,0)+' % · Non récupérées : '+fmt(w.transactionsUnavailable||0,0)+'</p><p>Entrées token : '+fmt(w.tokenInflowsInSample||0,0)+' · Sorties token : '+fmt(w.tokenOutflowsInSample||0,0)+' · Échecs : '+fmt(w.failedTransactionsInSample||0,0)+'</p><p>Entrées SOL : '+fmt(w.solInInSample||0,3)+' SOL · Sorties SOL : '+fmt(w.solOutInSample||0,3)+' SOL · Transferts sortants répétés vers un même wallet : '+(w.repeatedOutgoingCounterparty?'OUI':'NON')+'</p><p>'+safe(w.reason||"Historique insuffisant")+'</p></div>').join("");
@@ -203,6 +203,9 @@ async function analyse(){
   const humanHolders=holderInfo.filter(h=>!h.technical&&h.classificationKnown);
   const largestHolder=humanHolders[0]||null;
   const largestUnknownHolder=holderInfo.filter(h=>!h.classificationKnown).sort((a,b)=>b.pct-a.pct)[0]||null;
+  const holderLimit=Number(mc)<500000?10:20;
+  holders=holders.slice(0,holderLimit);
+  holderInfo=holderInfo.slice(0,holderLimit);
   const top10Concentration=humanHolders.slice(0,10).reduce((s,h)=>s+h.pct,0);
   const mintAuth=token.mintAuthority??rug?.mintAuthority,freezeAuth=token.freezeAuthority??rug?.freezeAuthority;
   if(rug){available+=1;checks+=1;if(mintAuth){securityRisk+=12;flags.push("Autorité de création (mint) encore active")}if(freezeAuth){securityRisk+=12;flags.push("Autorité de gel (freeze) encore active")}
@@ -251,7 +254,7 @@ async function analyse(){
   $("socialSite").value=site||"";
   $("social").innerHTML=(xurl?"Compte X détecté : "+link(xurl,"Ouvrir X")+"<br>":"Compte X : à renseigner ou non détecté<br>")+(tg?"Telegram détecté : "+link(tg.url,"Ouvrir Telegram")+"<br>":"Telegram : à renseigner ou non détecté<br>")+(site?"Site détecté : "+link(site,"Ouvrir le site")+"<br>":"Site officiel : à renseigner ou non détecté<br>")+'<p class="hint">Tu peux compléter ou corriger les liens ci-dessous. L’enquête ne lit que les pages publiquement accessibles ; les blocages des plateformes seront signalés.</p>';
   $("socialaudit").innerHTML='<p class="hint">En attente de l’enquête sociale.</p>';
-  socialContext={name:t.name||"Token",symbol:t.symbol||"",address,marketCapUsd:mc,onchain:{marketCapUsd:mc,riskScore:score,verdict,marketRisk,securityRisk,largestUnclassifiedHolder:largestUnknownHolder?{address:largestUnknownHolder.address,pct:largestUnknownHolder.pct,label:largestUnknownHolder.label}:null,top10ConcentrationPct:top10Concentration,topHolders:holderInfo.slice(0,20).map(h=>({address:h.address,owner:h.owner,holderAccount:h.holderAccount,pct:h.pct,label:h.label,technical:h.technical,classificationKnown:h.classificationKnown,nature:h.nature,classificationReason:h.classificationReason,explorerUrl:h.address?"https://solscan.io/account/"+encodeURIComponent(h.address):null})),creator:creator?{address:creator,explorerUrl:"https://solscan.io/account/"+encodeURIComponent(creator)}:null,riskFlags:flags}};
+  socialContext={name:t.name||"Token",symbol:t.symbol||"",address,marketCapUsd:mc,onchain:{marketCapUsd:mc,riskScore:score,verdict,marketRisk,securityRisk,largestUnclassifiedHolder:largestUnknownHolder?{address:largestUnknownHolder.address,pct:largestUnknownHolder.pct,label:largestUnknownHolder.label}:null,top10ConcentrationPct:top10Concentration,topHolders:holderInfo.slice(0,holderLimit).map(h=>({address:h.address,owner:h.owner,holderAccount:h.holderAccount,pct:h.pct,label:h.label,technical:h.technical,classificationKnown:h.classificationKnown,nature:h.nature,classificationReason:h.classificationReason,explorerUrl:h.address?"https://solscan.io/account/"+encodeURIComponent(h.address):null})),creator:creator?{address:creator,explorerUrl:"https://solscan.io/account/"+encodeURIComponent(creator)}:null,riskFlags:flags}};
   $("breakdown").innerHTML=listRows({"Risque marché (pondération 48 %)":fmt(marketRisk,0)+"/60","Risque sécurité (pondération 52 %)":fmt(securityRisk,0)+"/60","Pénalité rapport absent":rug?"0":"18 points","Pénalité marché absent":pairs.length?"0":"15 points","Données reçues":conf});
   $("links").innerHTML=link("https://rugcheck.xyz/tokens/"+encodeURIComponent(address),"Rapport RugCheck")+"<br>"+link("https://solscan.io/token/"+encodeURIComponent(address),"Token sur Solscan")+"<br>"+link("https://dexscreener.com/solana/"+encodeURIComponent(p.pairAddress||address),"Marché DexScreener")+"<br>"+link("https://x.com/search?q="+encodeURIComponent(t.symbol||address),"Rechercher sur X")+"<br>"+(xurl?link(xurl,"Compte X officiel déclaré")+"<br>":"");
   $("updated").textContent="Analyse effectuée : "+new Date().toLocaleString("fr-FR")+". Rapport RugCheck potentiellement mis en cache.";
