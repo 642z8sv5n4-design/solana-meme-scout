@@ -63,7 +63,7 @@ jobs:
             'https://solana-meme-scout-642.jrjnzd55n4.workers.dev'
           ];
           let workerBase = null;
-let workerVersion = null;
+          let workerVersion = null;
           for (const candidate of workerCandidates) {
             try {
               const health = await fetch(candidate + '/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io' }, signal: AbortSignal.timeout(5000) });
