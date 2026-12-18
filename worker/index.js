@@ -531,19 +531,24 @@ export default{async fetch(req,env){
   const walletTargets=[];
   const holderLimit=walletHolderLimit(marketCapUsd);
   if(onchain.creator?.address)walletTargets.push({role:"CRÉATEUR",address:onchain.creator.address,pct:null});
-  for(const h of (Array.isArray(onchain.topHolders)?onchain.topHolders:[]).filter(h=>!isTechnicalHolder(h)).slice(0,holderLimit)){
+  // Agréger d'abord tous les comptes SPL par propriétaire, puis classer et
+  // appliquer Top 10/Top 20. Couper les ATA avant agrégation peut exclure
+  // des wallets individuels ou mal classer un propriétaire multi-comptes.
+  const holdersByOwner=new Map();
+  for(const h of (Array.isArray(onchain.topHolders)?onchain.topHolders:[]).filter(h=>!isTechnicalHolder(h))){
    const address=h.owner||h.address;
-   if(address){
-    const existing=walletTargets.find(x=>x.role==="DÉTENTEUR"&&x.address===address);
-    const holderAccount=h.holderAccount||(h.owner&&h.address!==h.owner?h.address:null);
-    if(existing){
-     existing.pct=Number(existing.pct||0)+Number(h.pct||0);
-     if(holderAccount&&!existing.holderAccounts.includes(holderAccount))existing.holderAccounts.push(holderAccount);
-    }else{
-     walletTargets.push({role:"DÉTENTEUR",address,pct:h.pct??null,holderAccount:holderAccount||null,holderAccounts:holderAccount?[holderAccount]:[]});
-    }
+   if(!address)continue;
+   const holderAccount=h.holderAccount||(h.owner&&h.address!==h.owner?h.address:null);
+   const existing=holdersByOwner.get(address);
+   if(existing){
+    existing.pct=Number(existing.pct||0)+Number(h.pct||0);
+    if(holderAccount&&!existing.holderAccounts.includes(holderAccount))existing.holderAccounts.push(holderAccount);
+   }else{
+    holdersByOwner.set(address,{role:"DÉTENTEUR",address,pct:Number(h.pct)||0,holderAccount:holderAccount||null,holderAccounts:holderAccount?[holderAccount]:[]});
    }
   }
+  const rankedHolders=[...holdersByOwner.values()].sort((a,b)=>Number(b.pct||0)-Number(a.pct||0)).slice(0,holderLimit);
+  walletTargets.push(...rankedHolders);
   const [walletHistory,sources]=await Promise.all([
    within(inspectWallets(walletTargets.slice(0,21),String(b.token||""),heliusEndpoint),120000,"Audit groupé des wallets trop long"),
    Promise.all(urls.map(async x=>{
