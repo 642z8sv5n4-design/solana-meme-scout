@@ -31,7 +31,7 @@ const safe=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"
 const link=(url,label)=>url?'<a href="'+safe(url)+'" target="_blank" rel="noopener">'+label+' ↗</a>':"Non disponible";
 function listRows(obj){return Object.entries(obj).map(([k,v])=>'<div class="row"><span>'+k+'</span><b>'+v+'</b></div>').join("")}
 async function analyse(){
- const address=$("mint").value.trim();if(address.length<32){$("status").textContent="Cette adresse semble trop courte. Colle l'adresse Mint complète.";return}
+ const address=$("mint").value.trim();if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)){$("status").textContent="Adresse Mint invalide. Colle l'adresse complète du token Solana (32 à 44 caractères Base58, sans lien DexScreener).";return}
  $("results").classList.add("hidden");$("status").textContent="Analyse en cours : marché et sécurité…";$("analyse").disabled=true;
  try{
   const [dx,rc]=await Promise.allSettled([
@@ -40,7 +40,7 @@ async function analyse(){
   ]);
   let pairs=[];if(dx.status==="fulfilled")pairs=(dx.value.pairs||[]).filter(p=>(p.chainId||"").toLowerCase()==="solana");
   const rug=rc.status==="fulfilled"?rc.value:null;
-  if(!pairs.length&&!rug)throw Error("Aucune donnée exploitable. Vérifie l'adresse ou réessaie plus tard.");
+  if(!pairs.length&&!rug){const de=dx.status==="rejected"?(dx.reason?.message||"échec DexScreener"):"aucune paire trouvée";const re=rc.status==="rejected"?(rc.reason?.message||"échec RugCheck"):"rapport vide";throw Error("Aucune donnée reçue. Marché : "+de+". Sécurité : "+re+". Vérifie que tu as collé l'adresse Mint (pas le ticker), puis réessaie dans quelques minutes.");}
   pairs.sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0));const p=pairs[0]||{},t=p.baseToken||rug?.tokenMeta||{};
   const liq=p.liquidity?.usd??null,vol=p.volume?.h24??null,tx=p.txns?.h24,mc=p.marketCap??p.fdv??null,change=p.priceChange?.h24??null;
   let marketRisk=0,securityRisk=0,flags=[],checks=0,available=0;
@@ -80,11 +80,13 @@ async function analyse(){
   $("creator").innerHTML=creator?'Créateur identifié : <code>'+safe(creator)+'</code><br>'+link("https://solscan.io/account/"+encodeURIComponent(creator),"Voir le wallet sur Solscan")+'<p class="hint">Cette bêta identifie le créateur indiqué par RugCheck, mais ne reconstitue pas encore tout son historique ni tous les wallets liés. Ne pas confondre adresse créatrice et preuve d'identité.</p>':'Adresse du créateur non fournie. Historique développeur et liens entre wallets non vérifiés.';
   const socials=p.info?.socials||[],websites=p.info?.websites||[],x=socials.find(s=>/twitter|x\.com/i.test(s.url||"")),site=websites[0]?.url;
   const xurl=x?.url||null;
-  $("social").innerHTML=(xurl?"Compte X : "+link(xurl,"Ouvrir le compte X")+"<br>":"Compte X : non détecté dans les métadonnées DexScreener<br>")+(site?"Site officiel déclaré : "+link(site,"Ouvrir le site")+"<br>":"")+'<p class="hint">Les vues, likes, reposts, réponses, qualité des commentaires, bots, influenceurs et évolution des publications ne sont pas lus automatiquement dans cette version : l'API X complète est payante/authentifiée et le scraping public n'est pas fiable. N'invente pas ces métriques.</p>';
+  const socials=p.info?.socials||[],websites=p.info?.websites||[],x=socials.find(s=>/twitter|x\.com/i.test(s.url||"")),tg=socials.find(s=>/t\.me|telegram/i.test(s.url||"")),site=websites[0]?.url;
+  const xurl=x?.url||null;
+  $("social").innerHTML=(xurl?"Compte X : "+link(xurl,"Ouvrir X")+"<br>":"Compte X : non détecté<br>")+(tg?"Telegram : "+link(tg.url,"Ouvrir Telegram")+"<br>":"Telegram : non détecté<br>")+(site?"Site déclaré : "+link(site,"Ouvrir le site")+"<br>":"Site web : non détecté<br>")+'<p class="hint">Important : ces liens sont seulement détectés dans les métadonnées de la paire. Cette version ne lit pas les publications X, vues, likes, commentaires, messages Telegram ni le contenu des sites web. Elle ne mesure donc pas encore le sentiment social.</p>';
   $("breakdown").innerHTML=listRows({"Risque marché (pondération 48 %)":fmt(marketRisk,0)+"/60","Risque sécurité (pondération 52 %)":fmt(securityRisk,0)+"/60","Pénalité rapport absent":rug?"0":"18 points","Pénalité marché absent":pairs.length?"0":"15 points","Données reçues":conf});
   $("links").innerHTML=link("https://rugcheck.xyz/tokens/"+encodeURIComponent(address),"Rapport RugCheck")+"<br>"+link("https://solscan.io/token/"+encodeURIComponent(address),"Token sur Solscan")+"<br>"+link("https://dexscreener.com/solana/"+encodeURIComponent(p.pairAddress||address),"Marché DexScreener")+"<br>"+link("https://x.com/search?q="+encodeURIComponent(t.symbol||address),"Rechercher sur X")+"<br>"+(xurl?link(xurl,"Compte X officiel déclaré")+"<br>":"");
   $("updated").textContent="Analyse effectuée : "+new Date().toLocaleString("fr-FR")+". Rapport RugCheck potentiellement mis en cache.";
-  $("results").classList.remove("hidden");$("status").textContent="Analyse terminée. Consulte chaque rubrique et les liens de vérification.";
+  $("results").classList.remove("hidden");$("status").textContent="Analyse terminée. Marché : "+(dx.status==="fulfilled"?"réponse reçue":"indisponible")+" · Sécurité : "+(rc.status==="fulfilled"?"réponse reçue":"indisponible")+". Les rubriques absentes sont signalées comme non vérifiées.";
  }catch(e){$("status").textContent=e.message||"Erreur inattendue."}
  finally{$("analyse").disabled=false}
 }
