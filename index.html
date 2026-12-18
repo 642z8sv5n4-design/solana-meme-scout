@@ -97,7 +97,25 @@ async function analyse(){
    if(!tx||tx.buys==null||tx.sells==null){marketRisk+=8;flags.push("Détail achats/ventes incomplet")}else if(tx.buys+tx.sells<20){marketRisk+=8;flags.push("Peu de transactions sur 24 h")}
    if(change==null){marketRisk+=5;flags.push("Variation de prix absente")}else if(Math.abs(change)>100){marketRisk+=12;flags.push("Volatilité extrême (>100 % sur 24 h)")}else if(Math.abs(change)>50){marketRisk+=7;flags.push("Forte volatilité (>50 % sur 24 h)")}
   }
-  const token=rug?.token||{},holders=rug?.topHolders||[],risks=rug?.risks||[],markets=rug?.markets||[];
+  const token=rug?.token||{},risks=rug?.risks||[],markets=rug?.markets||[];
+  let holders=Array.isArray(rug?.topHolders)?rug.topHolders:[];
+  // Si RugCheck ne fournit pas les 20 détenteurs, compléter depuis le RPC Solana pour le mint saisi.
+  if(holders.length<20){
+   try{
+    const hr=await fetch("https://solana-meme-scout-642.jrjnzd55c4.workers.dev/top-holders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mint:address}),signal:AbortSignal.timeout(30000)});
+    if(hr.ok){
+     const hj=await hr.json(),rpcHolders=Array.isArray(hj.topHolders)?hj.topHolders:[];
+     const merged=new Map(rpcHolders.map(h=>[h.address,h]));
+     for(const h of holders){
+      const key=String(h.address||h.owner||"");
+      if(!key)continue;
+      const previous=merged.get(key)||{};
+      merged.set(key,{...previous,...h,owner:h.owner||previous.owner||null,address:h.address||previous.address,holderAccount:h.address||previous.holderAccount||key,pct:Number(h.pct??h.percentage??previous.pct??0)});
+     }
+     holders=[...merged.values()].sort((a,b)=>Number(b.pct||b.percentage||0)-Number(a.pct||a.percentage||0)).slice(0,20);
+    }
+   }catch(e){/* Le rapport RugCheck reste utilisable ; la couverture RPC manquante sera signalée. */}
+  }
   let holderInfo=holders.map(h=>{
    const pct=Number(h.pct??h.percentage??0);
    const label=String(h.name||h.label||h.type||h.accountType||h.tag||h.account_type||"");
