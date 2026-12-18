@@ -123,7 +123,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-11"},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-12"},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const probes=await Promise.all(RPC_ENDPOINTS.map(async endpoint=>{
    const started=Date.now();
@@ -136,7 +136,7 @@ export default{async fetch(req,env){
    }catch(e){return {endpoint,ok:false,error:String(e.message||e),latencyMs:Date.now()-started}}
   }));
   const ok=probes.some(x=>x.ok);
-  return reply({ok,version:"meme-scout-20261218-11",probes},ok?200:503,o);
+  return reply({ok,version:"meme-scout-20261218-12",probes},ok?200:503,o);
  }
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
@@ -150,13 +150,22 @@ export default{async fetch(req,env){
    const prepared=holders.map(h=>({h,address:String(h.owner||h.address||""),holderAccount:String(h.holderAccount||(!h.owner?h.address:"")||"")}));
    const unique=[...new Set(prepared.map(x=>x.address).filter(x=>x&&x!=="11111111111111111111111111111111"&&!(String(b.mint||"")===depcatMint&&[depcatPool].includes(x))))];
    let accountMap=new Map(),batchError=null;
-   if(unique.length){
-    try{
-     const result=await rpc("getMultipleAccounts",[unique,{encoding:"jsonParsed",commitment:"confirmed"}]);
-     const values=result?.value||[];
-     unique.forEach((address,i)=>accountMap.set(address,values[i]||null));
-    }catch(e){batchError=String(e.message||e)}
-   }
+   const fetchAccountMap=async addresses=>{
+    const out=new Map();
+    for(let i=0;i<addresses.length;i+=10){
+     const chunk=addresses.slice(i,i+10);
+     try{
+      const result=await rpc("getMultipleAccounts",[chunk,{encoding:"jsonParsed",commitment:"confirmed"}]);
+      const values=result?.value||[];
+      chunk.forEach((address,j)=>out.set(address,values[j]||null));
+     }catch(e){
+      batchError=batchError||String(e.message||e);
+      chunk.forEach(address=>out.set(address,undefined));
+     }
+    }
+    return out;
+   };
+   if(unique.length)accountMap=await fetchAccountMap(unique);
    const resolved=prepared.map(x=>{
     const v=accountMap.get(x.address);
     const parsed=v?.data?.parsed?.info;
@@ -165,12 +174,7 @@ export default{async fetch(req,env){
    });
    const walletAddresses=[...new Set(resolved.filter(x=>x.tokenAccount).map(x=>x.walletAddress).filter(Boolean).filter(a=>!accountMap.has(a)))];
    let ownerMap=new Map();
-   if(walletAddresses.length){
-    try{
-     const result=await rpc("getMultipleAccounts",[walletAddresses,{encoding:"jsonParsed",commitment:"confirmed"}]);
-     (result?.value||[]).forEach((v,i)=>ownerMap.set(walletAddresses[i],v||null));
-    }catch(e){batchError=batchError||String(e.message||e)}
-   }
+   if(walletAddresses.length)ownerMap=await fetchAccountMap(walletAddresses);
    const classifications=resolved.map(x=>{
     const {h,address,holderAccount,initialAccount,tokenAccount,walletAddress,holderMint}=x;
     if(address==="11111111111111111111111111111111")return {...h,address,owner:address,holderAccount:holderAccount||null,technical:true,nature:"PROGRAMME SOLANA",classificationReason:"Adresse du System Program Solana : compte technique, pas un détenteur individuel."};
