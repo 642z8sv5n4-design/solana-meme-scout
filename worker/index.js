@@ -1,5 +1,5 @@
 // Wallet audit: transaction-based FIABLE / SUSPECT / INDÉTERMINÉ verdicts.
-import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks, transactionTokenFlow, walletIndicatorCoverage, walletAlertRate, walletHolderLimit, aggregateHolderAccounts } from "./wallet-audit-core.mjs";
+import { assessWalletBehavior, walletHistoryAddresses, mergeWalletSignatures, repeatedSuspectOutgoingLinks, transactionTokenFlow, walletIndicatorCoverage, walletAlertRate, walletHolderLimit, aggregateHolderAccounts, selectWalletEvidenceSample } from "./wallet-audit-core.mjs";
 const ORIGIN="https://642z8sv5n4-design.github.io";
 const cors=o=>({"Access-Control-Allow-Origin":o===ORIGIN?ORIGIN:"null","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type","Vary":"Origin"});
 const reply=(d,s=200,o=ORIGIN)=>new Response(JSON.stringify(d),{status:s,headers:{...cors(o),"Content-Type":"application/json; charset=utf-8"}});
@@ -241,7 +241,7 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
  const transactionRequests=[],transactionIds=new Map();
  for(const x of prepared.filter(x=>!x.technical)){
   const list=mergeWalletSignatures(x,signatureMap);
-  for(const sig of list.slice(0,5)){
+  for(const sig of list.slice(0,10)){
    if(!transactionIds.has(sig.signature)){
     const id="tx-"+transactionRequests.length;
     transactionIds.set(sig.signature,id);
@@ -308,8 +308,15 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
   if(x.systemProgram)return {...safeX,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:"PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Adresse du System Program Solana : compte technique, pas un wallet individuel."};
   if(x.technical)return {...safeX,address,status:"INDÉTERMINÉ",technicalAccount:true,accountKind:x.executable?"PROGRAMME":"COMPTE_GÉRÉ_PAR_PROGRAMME",signatureCountReturned:0,historySampled:0,reason:"Compte détenu ou exécuté par un programme Solana ; exclu du classement des wallets individuels."};
   const list=mergeWalletSignatures(x,signatureMap);
-  const sample=list.slice(0,5);
-  const txs=sample.map(sig=>transactionMap.get(transactionIds.get(sig.signature))||null);
+  // Demander 10 signatures candidates, puis retenir jusqu'à 5 transactions
+  // réellement récupérées. Une transaction inaccessible ne bloque plus
+  // l'analyse si des transactions suivantes sont disponibles.
+  const transactionBySignature=new Map(list.slice(0,10).map(sig=>[
+   sig.signature,transactionMap.get(transactionIds.get(sig.signature))||null
+  ]));
+  const evidenceSelection=selectWalletEvidenceSample(list,transactionBySignature,5,10);
+  const sample=evidenceSelection.sample.map(item=>item.signature);
+  const txs=evidenceSelection.sample.map(item=>item.tx);
   let tokenIn=0,tokenOut=0,solIn=0,solOut=0,failed=0;const counterparties={},programs={},directTransfers=[];
   for(let i=0;i<sample.length;i++){
    const sig=sample[i],tx=txs[i];if(sig.err||tx?.meta?.err){failed++;continue;}if(!tx?.meta)continue;
@@ -347,9 +354,9 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
    outgoingSignatures.get(t.counterparty).add(t.signature||("event-"+outgoingSignatures.get(t.counterparty).size));
   }
   const repeatedTransfers=[...outgoingSignatures.values()].some(signatures=>signatures.size>=2);
-  const unavailableTransactions=txs.filter(v=>!v).length;
+  const unavailableTransactions=evidenceSelection.unavailable;
   const assessment=assessWalletBehavior({usableTransactions:usable,failedTransactions:failed,unavailableTransactions,tokenOutflows:tokenOut,solIn,solOut,repeatedOutgoingCounterparty:repeatedTransfers});
-  const data={...safeX,address:x.walletAddress,holderAccount:x.tokenAccount?x.address:(x.holderAccount||null),holderMint:x.holderMint||null,accountOwner:x.accountOwner,executable:x.executable,technicalAccount:false,accountKind:x.accountOwner==="11111111111111111111111111111111"?"WALLET_SYSTEM":"WALLET",signatureCountReturned:list.length,signatureCountOwner:(signatureMap.get(x.walletAddress||x.address)||[]).length,signatureCountHolderAccount:(x.holderAccount?(signatureMap.get(x.holderAccount)||[]).length:0),historySampled:usable,transactionsRequested:sample.length,transactionsFetched:txs.filter(Boolean).length,historyCompletenessPct:sample.length?Math.round(usable/sample.length*100):0,failedTransactionsInSample:failed,firstObservedTimestamp:oldest,lastObservedTimestamp:newest,tokenInflowsInSample:tokenIn,tokenOutflowsInSample:tokenOut,solInInSample:Number(solIn.toFixed(4)),solOutInSample:Number(solOut.toFixed(4)),frequentCounterparties:counterpartiesTop,programs:Object.entries(programs).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([program,count])=>({program,count})),transactionsUnavailable:unavailableTransactions,directTransfers:directTransfers.slice(0,20),fundingSourcesInSample:[...new Set(directTransfers.filter(t=>t.direction==="ENTRANT").map(t=>t.counterparty))].slice(0,8),repeatedOutgoingCounterparty:repeatedTransfers};
+  const data={...safeX,address:x.walletAddress,holderAccount:x.tokenAccount?x.address:(x.holderAccount||null),holderMint:x.holderMint||null,accountOwner:x.accountOwner,executable:x.executable,technicalAccount:false,accountKind:x.accountOwner==="11111111111111111111111111111111"?"WALLET_SYSTEM":"WALLET",signatureCountReturned:list.length,signatureCountOwner:(signatureMap.get(x.walletAddress||x.address)||[]).length,signatureCountHolderAccount:(x.holderAccount?(signatureMap.get(x.holderAccount)||[]).length:0),historySampled:usable,transactionsRequested:evidenceSelection.requested,transactionsFetched:txs.filter(Boolean).length,historyCompletenessPct:evidenceSelection.requested?Math.round(usable/evidenceSelection.requested*100):0,failedTransactionsInSample:failed,firstObservedTimestamp:oldest,lastObservedTimestamp:newest,tokenInflowsInSample:tokenIn,tokenOutflowsInSample:tokenOut,solInInSample:Number(solIn.toFixed(4)),solOutInSample:Number(solOut.toFixed(4)),frequentCounterparties:counterpartiesTop,programs:Object.entries(programs).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([program,count])=>({program,count})),transactionsUnavailable:unavailableTransactions,directTransfers:directTransfers.slice(0,20),fundingSourcesInSample:[...new Set(directTransfers.filter(t=>t.direction==="ENTRANT").map(t=>t.counterparty))].slice(0,8),repeatedOutgoingCounterparty:repeatedTransfers};
   data.status=assessment.status;
   data.reason=assessment.reason;
   if(data.status==="INDÉTERMINÉ"&&(signatureError||transactionError||accountError))data.reason+=" Erreur RPC : "+[accountError,signatureError,transactionError].filter(Boolean).join(" ; ");
