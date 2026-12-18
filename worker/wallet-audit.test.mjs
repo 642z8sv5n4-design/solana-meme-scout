@@ -161,7 +161,7 @@ const jupiterProgram = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 const makeFlowTx = ({ dex = false, quoteIn = false, solIn = false, tokenIn = false } = {}) => ({
   transaction: { message: { accountKeys: [swapWallet, tokenAta, quoteAta, poolAta], instructions: [
     { programId: dex ? jupiterProgram : "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
-    { programId: "TokenkegQfeZyiNwAJbNbKGPFXCWuBvf9Ss623VQ5DA", parsed: { type: "transferChecked", info: { source: tokenIn ? poolAta : tokenAta, destination: tokenIn ? tokenAta : poolAta, authority: tokenIn ? "PoolAuthorityTest111111111111111111111111" : swapWallet, mint: swapMint } } }
+    { programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", parsed: { type: "transferChecked", info: { source: tokenIn ? poolAta : tokenAta, destination: tokenIn ? tokenAta : poolAta, authority: tokenIn ? "PoolAuthorityTest111111111111111111111111" : swapWallet, mint: swapMint } } }
   ] } },
   meta: {
     preBalances: [1_000_000_000, 0, 0, 0],
