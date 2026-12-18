@@ -62,20 +62,30 @@ function walletAlertHtml(a){
 
 function renderWalletDashboard(ctx,data){
  const cap=Number(ctx.marketCapUsd);const holderLimit=ctx.marketCapUsd!=null&&ctx.marketCapUsd!==""&&Number.isFinite(cap)&&cap<500000?10:20;
- const holders=(ctx.onchain?.topHolders||[]).slice(0,holderLimit);
+ const rawHolders=ctx.onchain?.topHolders||[];
+ const byOwner=new Map(),technical=[];
+ for(const h of rawHolders){
+  if(h.technical){technical.push(h);continue;}
+  const addr=h.owner||h.address||"";
+  if(!addr)continue;
+  const ata=h.holderAccount||(h.owner&&h.address!==h.owner?h.address:null);
+  const existing=byOwner.get(addr);
+  if(existing){existing.pct+=Number(h.pct)||0;if(ata&&!existing.holderAccounts.includes(ata))existing.holderAccounts.push(ata);}
+  else byOwner.set(addr,{...h,address:addr,owner:addr,pct:Number(h.pct)||0,holderAccounts:ata?[ata]:[]});
+ }
+ const holders=[...byOwner.values()].sort((a,b)=>b.pct-a.pct).slice(0,holderLimit);
  const history=Array.isArray(data.walletHistory)?data.walletHistory:[];
  const byAddress=new Map();
  for(const w of history)for(const k of [w.address,w.holderAccount,w.sourceAddress,w.tokenAccount,...(w.holderAccounts||[])].filter(Boolean))byAddress.set(k,w);
- const individual=holders.filter(h=>!h.technical);
+ const individual=holders;
  const rows=individual.map((h,i)=>{
   const addr=h.owner||h.address||"";
   const w=byAddress.get(addr)||byAddress.get(h.address)||byAddress.get(h.holderAccount);
   const status=w?.status||"INDÉTERMINÉ";
   const cls=status==="SUSPECT"?"bad":status==="FIABLE"?"good":"warn";
   const count=Number(w?.historySampled||0);
-  return '<div class="check"><b class="'+cls+'">#'+(i+1)+' · '+status+' · '+fmt(h.pct||0,3)+' %</b><p><code>'+safe(addr||"Adresse non résolue")+'</code></p><p>'+count+' transaction(s) réussie(s) exploitables · '+safe(w?.reason||"Historique insuffisant ou wallet non résolu.")+'</p><p>'+link("https://solscan.io/account/"+encodeURIComponent(addr),"Ouvrir sur Solscan")+'</p></div>';
+  return '<div class="check"><b class="'+cls+'">#'+(i+1)+' · <code>'+safe(addr||"Adresse non résolue")+'</code> · '+status+' · '+fmt(h.pct||0,3)+' %</b><p>'+count+' transaction(s) réussie(s) exploitables · '+safe(w?.reason||"Historique insuffisant ou wallet non résolu.")+'</p><p>'+link("https://solscan.io/account/"+encodeURIComponent(addr),"Ouvrir sur Solscan")+'</p></div>';
  }).join("");
- const technical=holders.filter(h=>h.technical);
  const alert=data.walletAlerts||{};
  const coverage=data.walletCoverage||{};
  const total=Number(alert.holders??individual.length);
