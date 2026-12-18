@@ -57,12 +57,15 @@ jobs:
           HELIUS_API_KEY: ${{ secrets.HELIUS_API_KEY }}
         run: |
           node --input-type=module <<'NODE'
-          const qualifiedHolderCoverage = (holders, histories) => {
+          const qualifiedHolderCoverage = (holders, histories, marketCapUsd = null) => {
             const addresses = [...new Set(holders.filter(h => !h.technical && h.classificationKnown === true).map(h => h.address).filter(Boolean))];
             const byAddress = new Map(histories.map(w => [w.address, w]));
             const identified = addresses.filter(address => Number(byAddress.get(address)?.historySampled || 0) >= 3);
-            return { individualHolders: addresses.length, identified: identified.length, indeterminateOrMissing: addresses.length - identified.length,
-              percentIdentified: addresses.length ? Math.round(identified.length / addresses.length * 100) : 0, minimumTransactions: 3 };
+            const highCap = Number(marketCapUsd) >= 2000000;
+            const targetHolders = highCap ? 20 : addresses.length;
+            return { individualHolders: addresses.length, identified: identified.length, indeterminateOrMissing: Math.max(0, targetHolders - identified.length),
+              targetHolders, percentIdentified: targetHolders ? Math.round(identified.length / targetHolders * 100) : 0,
+              actualPercentIdentified: addresses.length ? Math.round(identified.length / addresses.length * 100) : 0, minimumTransactions: 3 };
           };
           const page = await fetch('https://642z8sv5n4-design.github.io/solana-meme-scout/?smoke=1');
           if (!page.ok) throw new Error('GitHub Pages HTTP ' + page.status);
@@ -535,7 +538,7 @@ jobs:
               const returned = new Set(histories.map(x => x.address));
               const missing = expected.filter(x => !returned.has(x));
               const sampled = histories.filter(x => Number(x.historySampled || 0) > 0).length;
-              const qualified = qualifiedHolderCoverage(auditHolders, histories);
+              const qualified = qualifiedHolderCoverage(auditHolders, histories, marketCapUsd);
               console.log(token.name + ' wallet-history audit:', JSON.stringify({ expected: expected.length, returned: histories.length,
                 missing, sampledWithTransactions: sampled, qualifiedHolderCoverage: qualified, statuses: histories.map(x => x.status) }));
               console.log(token.name + ' per-wallet evidence:', JSON.stringify(histories.map(w => ({
