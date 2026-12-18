@@ -9,12 +9,22 @@ function cleanUrl(raw){
  return u.toString();
 }
 async function readPage(raw){
- const url=cleanUrl(raw);
- const r=await fetch("https://r.jina.ai/"+url,{headers:{"Accept":"text/plain","X-Return-Format":"text"},signal:AbortSignal.timeout(8000)});
- if(!r.ok)throw Error("Lecture impossible ("+r.status+")");
- const body=await r.text();
- if(!body||body.length<80)throw Error("Page publique vide ou non indexée");
- return body.slice(0,5000);
+ const url=cleanUrl(raw);let last="Page inaccessible";
+ try{
+  const r=await fetch(url,{headers:{"Accept":"text/html,application/json,text/plain;q=0.9,*/*;q=0.5"},redirect:"follow",signal:AbortSignal.timeout(5000)});
+  if(!r.ok)throw Error("HTTP direct "+r.status);
+  const rawBody=await r.text();
+  const body=rawBody.replace(/<script[\\s\\S]*?<\\/script>/gi," ").replace(/<style[\\s\\S]*?<\\/style>/gi," ").replace(/<[^>]+>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/\\s+/g," ").trim();
+  if(body.length<100)throw Error("Page HTML sans contenu exploitable");
+  if(/javascript is not available|log in to x|sign in to x|something went wrong/i.test(body))throw Error("Plateforme sociale bloquée ou nécessitant une connexion");
+  return body.slice(0,5000);
+ }catch(e){last=String(e.message||e)}
+ try{
+  const r=await fetch("https://r.jina.ai/"+url,{headers:{"Accept":"text/plain","X-Return-Format":"text"},signal:AbortSignal.timeout(2500)});
+  if(!r.ok)throw Error("Lecteur secondaire HTTP "+r.status);
+  const body=await r.text();if(!body||body.length<100)throw Error("Lecture secondaire vide");
+  return body.slice(0,5000);
+ }catch(e){throw Error(last+" ; secours : "+String(e.message||e))}
 }
 async function rpc(method,params){
  let last="RPC indisponible";
@@ -69,6 +79,7 @@ function isTechnicalHolder(h){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-3"},200,o);
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
  if(!env.AI)return reply({error:"Binding IA absent"},503,o);
@@ -120,7 +131,7 @@ F) FORMAT : réponds en français, avec titres courts et tableaux ou listes trè
   for(const config of models){
    const model=config.id;
    try{
-    const z=await within(env.AI.run(model,{messages:[{role:"system",content:"Tu es un analyste de risque factuel, méthodique et prudent. N'invente jamais de données."},{role:"user",content:prompt}],max_tokens:1300,temperature:0.15,...config.options}),10000,"Délai du modèle dépassé");
+    const z=await within(env.AI.run(model,{messages:[{role:"system",content:"Tu es un analyste de risque factuel, méthodique et prudent. N'invente jamais de données."},{role:"user",content:prompt}],max_tokens:1300,temperature:0.15,...config.options}),config.timeout,"Délai du modèle dépassé");
     const message=z?.choices?.[0]?.message;
     const candidate=message?.content??z?.response??z?.output_text??z?.result?.response??null;
     answer=typeof candidate==="string"?candidate:(Array.isArray(candidate)?candidate.map(x=>x?.text||"").join("\n"):null);
