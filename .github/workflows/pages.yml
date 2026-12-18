@@ -69,14 +69,14 @@ jobs:
               const health = await fetch(candidate + '/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io' }, signal: AbortSignal.timeout(5000) });
               const healthData = await health.json();
               console.log('Worker health candidate:', candidate, health.status, JSON.stringify(healthData));
-              if (health.ok && ['meme-scout-20261218-12'].includes(healthData.version)) { workerBase = candidate; workerVersion = healthData.version; break; }
+              if (health.ok && ['meme-scout-20261218-13'].includes(healthData.version)) { workerBase = candidate; workerVersion = healthData.version; break; }
             } catch (e) { console.log('Worker candidate unavailable:', candidate, String(e)); }
           }
           if (!workerBase) throw new Error('Neither known Worker URL serves the tested source version');
           const rpcHealthResponse = await fetch(workerBase + '/rpc-health', { headers: { Origin: 'https://642z8sv5n4-design.github.io' }, signal: AbortSignal.timeout(15000) });
           const rpcHealth = await rpcHealthResponse.json();
           console.log('Worker RPC provider health:', JSON.stringify(rpcHealth.probes || []));
-          if (!rpcHealthResponse.ok || !rpcHealth.ok || !rpcHealth.probes?.some(p => p.ok)) throw new Error('No Solana RPC provider is reachable from Cloudflare Worker');
+          if (!rpcHealthResponse.ok || !rpcHealth.ok || !rpcHealth.probes?.some(p => p.batchSupported)) throw new Error('No Solana RPC provider with JSON-RPC batch support is reachable from Cloudflare Worker');
           const worker = await fetch(workerBase, {
             method: 'OPTIONS',
             headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Access-Control-Request-Method': 'POST' }
@@ -84,8 +84,8 @@ jobs:
           const allowed = worker.headers.get('access-control-allow-origin');
           if (worker.status !== 200 || allowed !== 'https://642z8sv5n4-design.github.io') throw new Error('Cloudflare Worker CORS/preflight failed: HTTP ' + worker.status + ', origin=' + allowed);
           console.log('Cloudflare Worker: CORS preflight passed');
-          console.log('Running live regression checks against Worker v12.');
-          if (workerVersion === 'meme-scout-20261218-12') {
+          console.log('Running live regression checks against Worker v13.');
+          if (workerVersion === 'meme-scout-20261218-13') {
           const knownPool = 'ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ';
           const poolCheckResponse = await fetch(workerBase + '/classify-holders', {
             method: 'POST',
