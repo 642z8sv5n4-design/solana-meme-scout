@@ -23,3 +23,40 @@ export function assessWalletBehavior(input = {}) {
   if (tokenOut === 1) missing.push("une sortie du token observée, contexte insuffisant");
   return { status: "INDÉTERMINÉ", reason: "Données insuffisantes ou ambiguës : " + (missing.join(" ; ") || "historique incomplet") + "." };
 }
+
+export function walletHistoryAddresses(prepared = []) {
+  return [...new Set(prepared
+    .filter(x => !x.technical)
+    .flatMap(x => [
+      x.walletAddress || x.address,
+      x.holderAccount || (x.tokenAccount ? x.address : null)
+    ])
+    .filter(Boolean))];
+}
+
+export function mergeWalletSignatures(wallet, signatureMap) {
+  const ownerAddress = wallet.walletAddress || wallet.address;
+  const tokenAccountAddress = wallet.holderAccount || (wallet.tokenAccount ? wallet.address : null);
+  const merged = [
+    ...(signatureMap.get(ownerAddress) || []),
+    ...(tokenAccountAddress && tokenAccountAddress !== ownerAddress
+      ? (signatureMap.get(tokenAccountAddress) || [])
+      : [])
+  ];
+  return [...new Map(merged.filter(x => x?.signature).map(x => [x.signature, x])).values()]
+    .sort((a, b) => (Number(b.blockTime) || 0) - (Number(a.blockTime) || 0));
+}
+
+export function repeatedSuspectOutgoingLinks(transfers, statusByAddress, usableTransactions = 0) {
+  if (usableTransactions < 3) return [];
+  const counts = {};
+  for (const transfer of transfers || []) {
+    if (transfer?.direction !== "SORTANT") continue;
+    const address = transfer.counterparty;
+    if (!address || statusByAddress.get(address) !== "SUSPECT") continue;
+    counts[address] = (counts[address] || 0) + 1;
+  }
+  return Object.entries(counts)
+    .filter(([, count]) => count >= 2)
+    .map(([address]) => address);
+}
