@@ -160,10 +160,11 @@ export function aggregateHolderAccounts(holders = [], limit = 20) {
     if (current) {
       current.pct += Number(holder.pct) || 0;
       if (ata && !current.holderAccounts.includes(ata)) current.holderAccounts.push(ata);
+      if (holder.classificationKnown !== true) current.role = "NON_RÉSOLU";
     } else {
       owners.set(owner, {
-        ...holder, role: "DÉTENTEUR", address: owner, owner,
-        pct: Number(holder.pct) || 0,
+        ...holder, role: holder.classificationKnown === true ? "DÉTENTEUR" : "NON_RÉSOLU",
+        address: owner, owner, pct: Number(holder.pct) || 0,
         holderAccount: ata || null, holderAccounts: ata ? [ata] : []
       });
     }
