@@ -35,6 +35,8 @@ jobs:
         with:
           name: github-pages
           path: .
+      - name: Wait for Pages artifact indexing
+        run: sleep 10
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
