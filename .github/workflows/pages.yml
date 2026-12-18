@@ -68,7 +68,7 @@ jobs:
               const health = await fetch(candidate + '/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io' }, signal: AbortSignal.timeout(5000) });
               const healthData = await health.json();
               console.log('Worker health candidate:', candidate, health.status, JSON.stringify(healthData));
-              if (health.ok && healthData.version === 'meme-scout-20261218-4') { workerBase = candidate; break; }
+              if (health.ok && healthData.version === 'meme-scout-20261218-5') { workerBase = candidate; break; }
             } catch (e) { console.log('Worker candidate unavailable:', candidate, String(e)); }
           }
           if (!workerBase) throw new Error('Neither known Worker URL serves the tested source version');
