@@ -115,6 +115,8 @@ export function transactionTokenFlow(tx, mint, walletAddress) {
 }
 
 
+export function walletHolderLimit(marketCapUsd = null) { return Number(marketCapUsd) < 500_000 ? 10 : 20; }
+
 export function walletIndicatorCoverage(wallets = [], marketCapUsd = null) {
   const holders = (wallets || []).filter(w => w?.role === "DÉTENTEUR" && !w.technicalAccount);
   const evidenced = holders.filter(w => Number(w.historySampled || 0) >= 3);
@@ -125,8 +127,8 @@ export function walletIndicatorCoverage(wallets = [], marketCapUsd = null) {
     holdersWithEvidence: evidenced.length,
     holdersWithoutEnoughHistory: holders.length - evidenced.length,
     percent: pct,
-    targetPercent: highCap ? 80 : null,
-    meetsTarget: highCap ? pct >= 80 : null,
+    targetPercent: highCap ? 50 : null,
+    meetsTarget: highCap ? pct >= 50 : null,
     minimumTransactionsPerWallet: 3,
     marketCapUsd: Number.isFinite(Number(marketCapUsd)) ? Number(marketCapUsd) : null
   };
