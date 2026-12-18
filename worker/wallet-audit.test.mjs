@@ -5,7 +5,8 @@ const cases = [
   ["historique insuffisant", { usableTransactions: 4 }, "INDÉTERMINÉ"],
   ["transactions manquantes : pas de FIABLE", { usableTransactions: 8, unavailableTransactions: 2 }, "INDÉTERMINÉ"],
   ["ventes répétées", { usableTransactions: 5, tokenOutflows: 2 }, "SUSPECT"],
-  ["échecs répétés", { usableTransactions: 5, failedTransactions: 2 }, "SUSPECT"],
+  ["échecs répétés sans signal comportemental", { usableTransactions: 5, failedTransactions: 2 }, "INDÉTERMINÉ"],
+  ["transactions échouées seules", { usableTransactions: 0, failedTransactions: 5 }, "INDÉTERMINÉ"],
   ["un seul échec ne suffit pas à accuser", { usableTransactions: 4, failedTransactions: 1 }, "INDÉTERMINÉ"],
   ["sorties SOL anormales", { usableTransactions: 5, solIn: 0.2, solOut: 8 }, "SUSPECT"],
   ["transferts sortants répétés", { usableTransactions: 5, repeatedOutgoingCounterparty: true }, "SUSPECT"],
@@ -22,6 +23,7 @@ for (const [name, input, expected] of cases) {
   if (expected === "INDÉTERMINÉ") assert.equal(result.reliabilityScore, 50, name + ": score neutre attendu sans preuve suffisante");
   if (expected === "FIABLE") assert.ok(result.reliabilityScore >= 70, name + ": score FIABLE trop bas");
   if (expected === "SUSPECT") assert.ok(result.reliabilityScore < 50, name + ": score SUSPECT doit rester sous 50");
+  if (name.startsWith("transactions manquantes")) assert.ok(result.confidencePct < 95, name + ": les données manquantes doivent réduire la confiance");
   console.log("PASS", name, "=>", result.status, result.reliabilityScore + "/100", "confiance", result.confidencePct + "%");
 }
 
