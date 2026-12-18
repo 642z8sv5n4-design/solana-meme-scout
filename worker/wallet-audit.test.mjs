@@ -9,6 +9,7 @@ const cases = [
   ["transactions échouées seules", { usableTransactions: 0, failedTransactions: 5 }, "INDÉTERMINÉ"],
   ["un seul échec ne suffit pas à accuser", { usableTransactions: 4, failedTransactions: 1 }, "INDÉTERMINÉ"],
   ["sorties SOL anormales", { usableTransactions: 5, solIn: 0.2, solOut: 8 }, "SUSPECT"],
+  ["signal isolé insuffisant", { usableTransactions: 1, solIn: 0, solOut: 8 }, "INDÉTERMINÉ"],
   ["transferts répétés sans contrepartie suspecte", { usableTransactions: 5, repeatedOutgoingCounterparty: true }, "INDÉTERMINÉ"],
   ["transferts répétés liés à un wallet suspect", { usableTransactions: 5, repeatedOutgoingCounterparty: true, linkedToSuspectWallet: true }, "SUSPECT"],
   ["lien avec wallet suspect", { usableTransactions: 5, linkedToSuspectWallet: true }, "SUSPECT"],
