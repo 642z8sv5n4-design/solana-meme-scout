@@ -134,7 +134,7 @@ async function rpcBatchFast(calls,heliusEndpoint=null){
 }
 async function inspectWallets(targets,mint,heliusEndpoint=null){
  const tokenPrograms=["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
- const addresses=[...new Set(targets.map(x=>x.address).filter(x=>typeof x==="string"&&x))];
+ const addresses=[...new Set(targets.flatMap(x=>[x.address,x.holderAccount,...(Array.isArray(x.holderAccounts)?x.holderAccounts:[])]).filter(x=>typeof x==="string"&&x))];
  const accountMap=new Map();let accountError=null;
  const fetchAccounts=async list=>{
   const out=new Map();
@@ -153,9 +153,18 @@ async function inspectWallets(targets,mint,heliusEndpoint=null){
  const firstPass=targets.map(w=>{
   const address=w.address;
   if(address==="11111111111111111111111111111111")return {...w,systemProgram:true,walletAddress:address};
-  const v=accountMap.get(address),info=v?.data?.parsed?.info;
-  const tokenAccount=!!(v&&tokenPrograms.includes(v.owner)&&info?.owner);
-  return {...w,initialAccount:v||null,tokenAccount,walletAddress:tokenAccount?String(info.owner):address,holderMint:tokenAccount?String(info.mint||""):null};
+  const candidates=[address,w.holderAccount,...(Array.isArray(w.holderAccounts)?w.holderAccounts:[])].filter(Boolean);
+  let tokenAccountData=null,tokenAccountAddress=null,tokenInfo=null;
+  for(const candidate of candidates){
+   const candidateData=accountMap.get(candidate);
+   const info=candidateData?.data?.parsed?.info;
+   if(candidateData&&tokenPrograms.includes(candidateData.owner)&&info?.owner){
+    tokenAccountData=candidateData;tokenAccountAddress=candidate;tokenInfo=info;break;
+   }
+  }
+  const initialAccount=accountMap.get(address)||null;
+  const tokenAccount=!!tokenAccountData;
+  return {...w,initialAccount,tokenAccount,tokenAccountAddress,walletAddress:tokenAccount?String(tokenInfo.owner):address,holderMint:tokenAccount?String(tokenInfo.mint||""):null};
  });
  const ownerAddresses=[...new Set(firstPass.filter(x=>x.tokenAccount).map(x=>x.walletAddress).filter(x=>x&&!accountMap.has(x)))];
  const ownerMap=ownerAddresses.length?await fetchAccounts(ownerAddresses):new Map();
@@ -373,7 +382,7 @@ function buildClassiqueReport(b,onchain,walletHistory,sources){
 export default{async fetch(req,env){
  const o=req.headers.get("Origin")||"";
  if(req.method==="OPTIONS")return new Response(null,{headers:cors(o)});
- if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-39",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
+ if(req.method==="GET"&&new URL(req.url).pathname==="/health")return reply({ok:true,version:"meme-scout-20261218-40",heliusConfigured:!!env.HELIUS_API_KEY},200,o);
  if(req.method==="GET"&&new URL(req.url).pathname==="/rpc-health"){
   const heliusEndpoint=env.HELIUS_API_KEY?"https://mainnet.helius-rpc.com/?api-key="+encodeURIComponent(env.HELIUS_API_KEY):null;
   const probeList=[...RPC_ENDPOINTS.map(endpoint=>({endpoint,label:endpoint})),...(heliusEndpoint?[{endpoint:heliusEndpoint,label:"Helius (clé configurée)"}]:[])];
@@ -399,7 +408,7 @@ export default{async fetch(req,env){
    return {endpoint:provider.label,ok:slotOk&&batchSupported,slotOk,batchSupported,slot,latencyMs:Date.now()-started,error};
   }));
   const ok=probes.some(x=>x.batchSupported);
-  return reply({ok,version:"meme-scout-20261218-39",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
+  return reply({ok,version:"meme-scout-20261218-40",heliusConfigured:!!heliusEndpoint,probes},ok?200:503,o);
  }
  if(req.method!=="POST")return reply({error:"POST requis"},405,o);
  if(o!==ORIGIN)return reply({error:"Origine non autorisée"},403,o);
@@ -497,8 +506,17 @@ export default{async fetch(req,env){
   const walletTargets=[];
   if(onchain.creator?.address)walletTargets.push({role:"CRÉATEUR",address:onchain.creator.address,pct:null});
   for(const h of (Array.isArray(onchain.topHolders)?onchain.topHolders:[]).filter(h=>!isTechnicalHolder(h)).slice(0,20)){
-   const address=h.address||h.owner;
-   if(address&&!walletTargets.some(x=>x.address===address))walletTargets.push({role:"DÉTENTEUR",address,pct:h.pct??null,holderAccount:h.holderAccount||null});
+   const address=h.owner||h.address;
+   if(address){
+    const existing=walletTargets.find(x=>x.role==="DÉTENTEUR"&&x.address===address);
+    const holderAccount=h.holderAccount||(h.owner&&h.address!==h.owner?h.address:null);
+    if(existing){
+     existing.pct=Number(existing.pct||0)+Number(h.pct||0);
+     if(holderAccount&&!existing.holderAccounts.includes(holderAccount))existing.holderAccounts.push(holderAccount);
+    }else{
+     walletTargets.push({role:"DÉTENTEUR",address,pct:h.pct??null,holderAccount:holderAccount||null,holderAccounts:holderAccount?[holderAccount]:[]});
+    }
+   }
   }
   const [walletHistory,sources]=await Promise.all([
    within(inspectWallets(walletTargets.slice(0,21),String(b.token||""),heliusEndpoint),120000,"Audit groupé des wallets trop long"),
