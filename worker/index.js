@@ -123,8 +123,8 @@ F) FORMAT : réponds en français, avec titres courts et tableaux ou listes trè
     const z=await within(env.AI.run(model,{messages:[{role:"system",content:"Tu es un analyste de risque factuel, méthodique et prudent. N'invente jamais de données."},{role:"user",content:prompt}],max_tokens:1300,temperature:0.15,...config.options}),10000,"Délai du modèle dépassé");
     const message=z?.choices?.[0]?.message;
     const candidate=message?.content??z?.response??z?.output_text??z?.result?.response??null;
-    answer=typeof candidate==="string"?candidate:(Array.isArray(candidate)?candidate.map(x=>x?.text||"").join("\\n"):null);
-    if(answer&&answer.trim()){answer=answer.trim().replace(/<think>[\\s\\S]*?<\\/think>/g,"").trim();used=model;break}
+    answer=typeof candidate==="string"?candidate:(Array.isArray(candidate)?candidate.map(x=>x?.text||"").join("\n"):null);
+    if(answer&&answer.trim()){answer=answer.trim().replace(/<think>[\s\S]*?<\/think>/g,"").trim();used=model;break}
     errors.push(model+": réponse vide (champs reçus : "+Object.keys(z||{}).join(", ")+")");
    }catch(e){errors.push(model+": "+String(e.message||e))}
   }
