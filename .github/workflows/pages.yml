@@ -309,7 +309,7 @@ jobs:
               const health = await fetch(candidate + '/health', { headers: { Origin: 'https://642z8sv5n4-design.github.io' }, signal: AbortSignal.timeout(5000) });
               const healthData = await health.json();
               console.log('Worker health candidate:', candidate, health.status, JSON.stringify(healthData));
-              if (health.ok && ['meme-scout-20261218-33'].includes(healthData.version)) { workerBase = candidate; workerVersion = healthData.version; break; }
+              if (health.ok && ['meme-scout-20261218-34'].includes(healthData.version)) { workerBase = candidate; workerVersion = healthData.version; break; }
             } catch (e) { console.log('Worker candidate unavailable:', candidate, String(e)); }
           }
           if (!workerBase) throw new Error('Neither known Worker URL serves the tested source version');
@@ -325,8 +325,8 @@ jobs:
           const allowed = worker.headers.get('access-control-allow-origin');
           if (worker.status !== 200 || allowed !== 'https://642z8sv5n4-design.github.io') throw new Error('Cloudflare Worker CORS/preflight failed: HTTP ' + worker.status + ', origin=' + allowed);
           console.log('Cloudflare Worker: CORS preflight passed');
-          console.log('Running live regression checks against Worker v29.');
-          if (workerVersion === 'meme-scout-20261218-33') {
+          console.log('Running live regression checks against Worker v34.');
+          if (workerVersion === 'meme-scout-20261218-34') {
           const knownPool = 'ANd84TthP4MN5pU9Ng1Y4Resa15VA7Qfa6LUiEqXP8XJ';
           const poolCheckResponse = await fetch(workerBase + '/classify-holders', {
             method: 'POST',
@@ -338,7 +338,7 @@ jobs:
           console.log('Known DEPCAT PumpSwap pool classification:', JSON.stringify(poolCheck));
           if (!poolCheckResponse.ok || poolCheck.classifications?.[0]?.technical !== true) throw new Error('DEPCAT PumpSwap pool was not classified as a technical/program-owned account');
           } else {
-            console.log('Worker v4: exact pool classification is handled in the deployed front end; backend pool rule awaits Worker v5 deployment.');
+            console.log('Worker v34: exact pool classification check skipped because deployed backend version differs.');
           }
           const depcatMint = 'B4v7fATuSdtNsJximsbLXZ5wMenSvujfED71xe5ZxrPk';
           const depcatResponse = await fetch('https://api.rugcheck.xyz/v1/tokens/' + depcatMint + '/report');
