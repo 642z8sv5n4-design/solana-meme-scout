@@ -131,7 +131,7 @@ jobs:
             const fullAuditResponse = await fetch(workerBase, {
               method: 'POST',
               headers: { Origin: 'https://642z8sv5n4-design.github.io', 'Content-Type': 'application/json' },
-              signal: AbortSignal.timeout(90000),
+              signal: AbortSignal.timeout(150000),
               body: JSON.stringify({
                 token: depcatMint, name: depcat.tokenMeta?.name || 'DEPCAT', symbol: depcat.tokenMeta?.symbol || 'DEPCAT',
                 onchain: { creator: depcat.creator ? { address: depcat.creator, explorerUrl: 'https://solscan.io/account/' + depcat.creator } : null,
