@@ -188,6 +188,12 @@ assert.equal(ranked[0].pct, 11);
 assert.deepEqual(ranked[0].holderAccounts, ["ata-a1", "ata-a3", "ata-a2"]);
 assert.equal(ranked[0].role, "DÉTENTEUR");
 assert.equal(aggregateHolderAccounts([{ address: "owner-c", pct: 5, classificationKnown: false }], 20)[0].role, "NON_RÉSOLU");
+const mixedResolution = aggregateHolderAccounts([
+  { address: "ata-known", owner: "owner-mixed", pct: 2, classificationKnown: true },
+  { address: "ata-unknown", owner: "owner-mixed", pct: 3, classificationKnown: false }
+], 20)[0];
+assert.equal(mixedResolution.classificationKnown, false);
+assert.equal(mixedResolution.role, "NON_RÉSOLU");
 console.log("PASS classement Top N : agrégation multi-ATA avant sélection, comptes techniques exclus");
 
 const evidenceSignatures=Array.from({length:10},(_,i)=>({signature:"sig-"+i,err:null}));
