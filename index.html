@@ -104,7 +104,7 @@ async function analyse(){
   $("holders").innerHTML=holders.length?'<p>RugCheck fournit '+holders.length+' principaux détenteurs. Somme des pourcentages affichés : <b>'+fmt(total)+' %</b>.</p>'+holders.slice(0,10).map((h,i)=>'<div class="row"><span>#'+(i+1)+' · '+safe((h.address||h.owner||"Wallet").slice(0,8))+'…</span><b>'+fmt(h.pct??h.percentage??0)+' %</b></div>').join("")+'<p class="hint">Attention : les wallets de pools, burn et comptes techniques peuvent fausser les pourcentages. Le rapport peut être incomplet.</p>':'Les principaux détenteurs ne sont pas fournis dans le rapport. Cette partie reste non vérifiée.';
   const creator=rug?.creator||rug?.creatorAddress||rug?.token?.creator||null;
   $("creator").innerHTML=creator?'Créateur identifié : <code>'+safe(creator)+'</code><br>'+link("https://solscan.io/account/"+encodeURIComponent(creator),"Voir le wallet sur Solscan")+'<p class="hint">Cette bêta identifie le créateur indiqué par RugCheck, mais ne reconstitue pas encore tout son historique ni tous les wallets liés. Ne pas confondre adresse créatrice et preuve d'identité.</p>':'Adresse du créateur non fournie. Historique développeur et liens entre wallets non vérifiés.';
-  const socials=p.info?.socials||[],websites=p.info?.websites||[],x=socials.find(s=>/twitter|x\\.com/i.test(s.url||"")),tg=socials.find(s=>/t\\.me|telegram/i.test(s.url||"")),site=websites[0]?.url;
+  const socials=p.info?.socials||[],websites=p.info?.websites||[],x=socials.find(s=>/twitter|x\.com/i.test(s.url||"")),tg=socials.find(s=>/t\.me|telegram/i.test(s.url||"")),site=websites[0]?.url;
   const xurl=x?.url||null;
   $("socialX").value=xurl||"";
   $("socialTG").value=tg?.url||"";
@@ -124,7 +124,7 @@ async function searchTokens(){
  if(q.length<2){box.textContent="Entre au moins 2 caractères.";return}
  btn.disabled=true;box.textContent="Recherche des tokens sur DexScreener…";
  try{
-  const r=await fetch("https://api.dexscreener.com/latest/dex/search/?q="+encodeURIComponent(q));
+  const r=await fetch("https://api.dexscreener.com/latest/dex/search?q="+encodeURIComponent(q));
   if(!r.ok)throw Error("Recherche indisponible ("+r.status+")");
   const data=await r.json(),pairs=(data.pairs||[]).filter(p=>(p.chainId||"").toLowerCase()==="solana"&&p.baseToken?.address);
   const seen=new Set(),tokens=[];
